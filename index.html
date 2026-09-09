@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WECS Nepal — HYDEST & HydroSite Hydropower Tool</title>
+    <meta name="description" content="Professional HYDEST calculator and HydroSite preliminary hydropower site mapping tool for river basins across Nepal.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Libraries -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.3/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+    <!-- Animated Background -->
+    <div class="bg-canvas" aria-hidden="true">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="header" role="banner">
+        <div class="header-inner container">
+            <a class="logo" href="#" aria-label="WECS Hydrology Tool Home">
+                <div class="logo-mark" aria-hidden="true">
+                    <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M24 4C14 16 8 23 8 30C8 38 15.2 44 24 44C32.8 44 40 38 40 30C40 23 34 16 24 4Z" fill="url(#wg1)"/>
+                        <path d="M14 30C17 25 20 23 24 26C28 23 31 25 34 30" stroke="white" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.6"/>
+                        <path d="M16 34C19 30 21 29 24 31C27 29 29 30 32 34" stroke="white" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.4"/>
+                        <defs>
+                            <linearGradient id="wg1" x1="24" y1="4" x2="24" y2="44" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#38bdf8"/>
+                                <stop offset="100%" stop-color="#0369a1"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                </div>
+                <div class="logo-text">
+                    <span class="logo-title">WECS Nepal</span>
+                    <span class="logo-sub">HYDEST &amp; HydroSite</span>
+                </div>
+            </a>
+
+            <nav class="tab-nav" role="navigation" aria-label="Calculator sections">
+                <button class="tab-btn active" data-tab="hydest" id="nav-hydest" aria-selected="true">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm2 10a1 1 0 10-2 0v3a1 1 0 102 0v-3zm2-3a1 1 0 011 1v5a1 1 0 11-2 0v-5a1 1 0 011-1zm4-1a1 1 0 10-2 0v7a1 1 0 102 0V8z" clip-rule="evenodd"/></svg>
+                    <span>Monthly Flow</span>
+                </button>
+                <button class="tab-btn" data-tab="flood" id="nav-flood" aria-selected="false">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12 7a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0V8.414l-4.293 4.293a1 1 0 01-1.414 0L8 10.414l-4.293 4.293a1 1 0 01-1.414-1.414l5-5a1 1 0 011.414 0L11 10.586 14.586 7H12z" clip-rule="evenodd"/></svg>
+                    <span>Flood Flow</span>
+                </button>
+                <button class="tab-btn" data-tab="fdc" id="nav-fdc" aria-selected="false">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z"/></svg>
+                    <span>Flow Duration</span>
+                </button>
+                <!-- HYDRO SITE TAB -->
+                <button class="tab-btn tab-btn-highlight" data-tab="hydrosite" id="nav-hydrosite" aria-selected="false">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>
+                    <span>HydroSite Reconnaissance</span>
+                </button>
+                <button class="tab-btn" data-tab="reference" id="nav-reference" aria-selected="false">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z"/></svg>
+                    <span>Reference</span>
+                </button>
+            </nav>
+
+            <div class="header-actions">
+                <button class="icon-btn" id="btn-save" title="Save project" aria-label="Save project">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path d="M7.707 10.293a1 1 0 10-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 11.586V6h5a2 2 0 012 2v7a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h5v5.586l-1.293-1.293z"/></svg>
+                </button>
+                <button class="icon-btn" id="btn-load" title="Load last saved project" aria-label="Load project">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+                </button>
+                <button class="icon-btn theme-btn" id="btn-theme" title="Toggle dark/light mode" aria-label="Toggle theme">
+                    <svg class="icon-moon" viewBox="0 0 20 20" fill="currentColor"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/></svg>
+                    <svg class="icon-sun" viewBox="0 0 20 20" fill="currentColor" style="display:none"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main" role="main">
+        <div class="container">
+
+            <!-- Hero Banner -->
+            <div class="hero-banner">
+                <div class="hero-text">
+                    <div class="hero-eyebrow">Water &amp; Energy Commission Secretariat · DHM Nepal</div>
+                    <h1 class="hero-title">Hydrological Design<br>Study Tool <span class="hero-accent">HYDEST &amp; HydroSite</span></h1>
+                    <p class="hero-desc">Estimate mean monthly flows, flood discharges, and <strong>conduct standard preliminary hydropower site reconnaissance</strong> across river basins in Nepal using verified basin data and topographic DEM analysis.</p>
+                </div>
+                <div class="hero-preset-box">
+                    <label class="preset-label" for="preset-select">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/></svg>
+                        Quick Load — Nepal River Basin
+                    </label>
+                    <select id="preset-select" class="preset-select" aria-label="Select a Nepal River Basin preset">
+                        <option value="">— Select a River Basin —</option>
+                        <optgroup label="Gandaki Basin">
+                            <option value="marsyangdi">Marsyangdi River (Bimalnagar / Damauli — 4,100 km²)</option>
+                            <option value="seti">Seti River (Pokhara — 1,350 km²)</option>
+                            <option value="kaligandaki">Kali Gandaki (Ramdi — 12,120 km²)</option>
+                            <option value="budhi">Budhi Gandaki (Benighat — 5,005 km²)</option>
+                        </optgroup>
+                        <optgroup label="Koshi Basin">
+                            <option value="tamakoshi">Tamakoshi River (Busti — 1,650 km²)</option>
+                            <option value="sunkoshi">Sun Koshi (Khurkot — 18,400 km²)</option>
+                            <option value="arun">Arun River (Simle — 25,700 km²)</option>
+                            <option value="dudh">Dudh Koshi (Rabuwa Bazar — 3,712 km²)</option>
+                        </optgroup>
+                        <optgroup label="Karnali &amp; Mahakali Basin">
+                            <option value="trishuli">Trishuli River (Betrawati — 3,211 km²)</option>
+                            <option value="bheri">Bheri River (Samaijibagar — 12,290 km²)</option>
+                            <option value="chameliya">Chameliya Khola (Gokuleshwor — 1,150 km²)</option>
+                        </optgroup>
+                    </select>
+                </div>
+            </div>
+
+            <!-- TAB 1: HYDEST MONTHLY FLOW CALCULATOR -->
+            <section id="tab-hydest" class="tab-content active" role="tabpanel" aria-labelledby="nav-hydest">
+                <div class="two-col-grid">
+                    <!-- Inputs -->
+                    <aside class="input-panel card sticky-panel" aria-label="Catchment inputs">
+                        <div class="card-head">
+                            <h2 class="card-title">Catchment Parameters</h2>
+                            <span class="badge badge-primary">WECS/DHM 1990</span>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="project-name">Project Name <span class="optional">(optional)</span></label>
+                            <input type="text" id="project-name" class="field-input text-input" placeholder="e.g., Upper Marsyangdi Hydropower">
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="total-area">
+                                Total Basin Area (A)
+                                <button class="tip-btn" data-tip="Total catchment drainage area at the point of interest in km² (WECS 1990 recommended: ≥100 km²)." aria-label="Help">?</button>
+                            </label>
+                            <div class="field-row">
+                                <input type="number" id="total-area" class="field-input mono" placeholder="e.g., 500" min="0" step="0.01">
+                                <span class="unit-tag">km²</span>
+                            </div>
+                            <div class="field-hint" id="area-hint" role="alert"></div>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="area-5000">
+                                Area below 5000m (A<sub>5000</sub>)
+                                <button class="tip-btn" data-tip="Portion of catchment below 5000m elevation." aria-label="Help">?</button>
+                            </label>
+                            <div class="field-row">
+                                <input type="number" id="area-5000" class="field-input mono" placeholder="e.g., 450" min="0" step="0.01">
+                                <span class="unit-tag">km²</span>
+                            </div>
+                            <div class="field-hint" id="area5000-hint" role="alert"></div>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="mmp">
+                                Mean Monsoon Precipitation (MMP)
+                                <button class="tip-btn" data-tip="Mean monsoon precipitation (June–Sept) in mm from DHM isohyetal maps." aria-label="Help">?</button>
+                            </label>
+                            <div class="field-row">
+                                <input type="number" id="mmp" class="field-input mono" placeholder="e.g., 1800" min="0" step="1">
+                                <span class="unit-tag">mm</span>
+                            </div>
+                            <div class="mmp-guide">
+                                <div class="guide-header">Typical MMP by Nepal Zone:</div>
+                                <div class="guide-chips">
+                                    <span class="guide-chip">Trans-Himalayan: 100–400mm</span>
+                                    <span class="guide-chip">High Mountains: 600–1200mm</span>
+                                    <span class="guide-chip">Middle Hills: 1200–2000mm</span>
+                                    <span class="guide-chip">Terai Belt: 1400–2500mm</span>
+                                    <span class="guide-chip">Pokhara: 2500–3500mm</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="validity-box" class="validity-box" role="alert" style="display:none"></div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary btn-full" id="btn-calculate" onclick="runHYDEST()">Calculate Monthly Flows</button>
+                            <button class="btn btn-ghost" onclick="clearHYDEST()">Clear</button>
+                        </div>
+                        <div class="formula-box">
+                            <div class="formula-title">HYDEST Formula:</div>
+                            <div class="formula-eq">Q = C × A<sup>A₁</sup> × (A₅₀₀₀+1)<sup>A₂</sup> × MMP<sup>A₃</sup></div>
+                        </div>
+                    </aside>
+
+                    <!-- Results -->
+                    <div id="hydest-results" class="results-col" style="display:none">
+                        <div class="stats-strip" id="stats-strip">
+                            <div class="stat-tile">
+                                <div class="stat-icon-wrap">📊</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Mean Annual Flow</div>
+                                    <div class="stat-val" id="st-mean">—</div>
+                                    <div class="stat-unit">m³/s</div>
+                                </div>
+                            </div>
+                            <div class="stat-tile peak">
+                                <div class="stat-icon-wrap">🌊</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Peak Month</div>
+                                    <div class="stat-val" id="st-max">—</div>
+                                    <div class="stat-unit">m³/s</div>
+                                </div>
+                            </div>
+                            <div class="stat-tile low">
+                                <div class="stat-icon-wrap">💧</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Dry Season Min</div>
+                                    <div class="stat-val" id="st-min">—</div>
+                                    <div class="stat-unit">m³/s</div>
+                                </div>
+                            </div>
+                            <div class="stat-tile vol">
+                                <div class="stat-icon-wrap">📦</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Annual Volume</div>
+                                    <div class="stat-val" id="st-vol">—</div>
+                                    <div class="stat-unit">Mm³/yr</div>
+                                </div>
+                            </div>
+                            <div class="stat-tile spq">
+                                <div class="stat-icon-wrap">⚡</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Specific Discharge</div>
+                                    <div class="stat-val" id="st-spq">—</div>
+                                    <div class="stat-unit">L/s/km²</div>
+                                </div>
+                            </div>
+                            <div class="stat-tile rof">
+                                <div class="stat-icon-wrap">🏔️</div>
+                                <div class="stat-info">
+                                    <div class="stat-lbl">Runoff Depth</div>
+                                    <div class="stat-val" id="st-rof">—</div>
+                                    <div class="stat-unit">mm/yr</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title">Monthly Flow Hydrograph</h3>
+                                <div class="legend-row">
+                                    <span class="leg-dot monsoon"></span><span class="leg-lbl">Monsoon</span>
+                                    <span class="leg-dot postmonsoon"></span><span class="leg-lbl">Post-monsoon</span>
+                                    <span class="leg-dot premonsoon"></span><span class="leg-lbl">Pre-monsoon</span>
+                                    <span class="leg-dot winter"></span><span class="leg-lbl">Winter</span>
+                                </div>
+                            </div>
+                            <div class="chart-wrap"><canvas id="chart-hydest"></canvas></div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title">Monthly Flow Table</h3>
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline" onclick="exportPDF()">PDF Report</button>
+                                    <button class="btn btn-sm btn-outline" onclick="exportExcel()">Excel</button>
+                                    <button class="btn btn-sm btn-outline" onclick="copyResults()">Copy</button>
+                                </div>
+                            </div>
+                            <div class="table-scroll">
+                                <table class="data-table" id="hydest-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Month</th><th>Season</th><th>Q (m³/s)</th><th>Specific Q</th><th>Volume (Mm³)</th><th>% Annual</th><th>Flow Bar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hydest-tbody"></tbody>
+                                    <tfoot id="hydest-tfoot"></tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: FLOOD FLOW -->
+            <section id="tab-flood" class="tab-content" role="tabpanel" aria-labelledby="nav-flood">
+                <div class="two-col-grid">
+                    <aside class="input-panel card sticky-panel">
+                        <div class="card-head">
+                            <h2 class="card-title">Flood Flow Parameters</h2>
+                            <span class="badge badge-danger">DHM 2004</span>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="area-3000">Basin Area below 3000m (A<sub>3000</sub>)</label>
+                            <div class="field-row">
+                                <input type="number" id="area-3000" class="field-input mono" placeholder="e.g., 350" min="0" step="0.01">
+                                <span class="unit-tag">km²</span>
+                            </div>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label">Return Periods</label>
+                            <div class="check-grid">
+                                <label class="check-item"><input type="checkbox" name="rp" value="2" checked> <span>Q₂</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="5" checked> <span>Q₅</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="10" checked> <span>Q₁₀</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="25" checked> <span>Q₂₅</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="50" checked> <span>Q₅₀</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="100" checked> <span>Q₁₀₀</span></label>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary btn-full" onclick="runFlood()">Calculate Flood Flows</button>
+                            <button class="btn btn-ghost" onclick="clearFlood()">Clear</button>
+                        </div>
+                    </aside>
+                    <div id="flood-results" class="results-col" style="display:none">
+                        <div class="card">
+                            <div class="card-head"><h3 class="card-title">Peak Flood Discharges</h3></div>
+                            <div class="table-scroll"><table class="data-table" id="flood-table"><tbody id="flood-tbody"></tbody></table></div>
+                        </div>
+                        <div class="card">
+                            <div class="chart-wrap"><canvas id="chart-flood"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: FLOW DURATION CURVE -->
+            <section id="tab-fdc" class="tab-content" role="tabpanel" aria-labelledby="nav-fdc">
+                <div id="fdc-empty" class="empty-state">
+                    <div class="empty-gfx">📈</div>
+                    <h2>Run HYDEST Calculator First</h2>
+                    <p>The Flow Duration Curve and hydropower estimate are auto-generated from your HYDEST results.</p>
+                    <button class="btn btn-primary" onclick="switchTab('hydest')">Go to Monthly Flow Calculator</button>
+                </div>
+                <div id="fdc-content" style="display:none">
+                    <div class="fdc-grid">
+                        <div class="card fdc-main-card">
+                            <div class="card-head">
+                                <h2 class="card-title">Flow Duration Curve</h2>
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline" onclick="downloadFDCChart()" title="Download high-res FDC chart as PNG image">
+                                        <svg viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px;"><path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clip-rule="evenodd"/></svg>
+                                        Chart PNG
+                                    </button>
+                                    <button class="btn btn-sm btn-outline" onclick="exportFDCCsv()" title="Export FDC exceedance percentiles table to CSV">
+                                        <svg viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px;"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+                                        FDC CSV
+                                    </button>
+                                    <button class="btn btn-sm btn-outline" onclick="exportFDCExcel()" title="Export FDC data to Excel XLSX">
+                                        <svg viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px;"><path fill-rule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm2 10a1 1 0 10-2 0v3a1 1 0 102 0v-3zm2-3a1 1 0 011 1v5a1 1 0 11-2 0v-5a1 1 0 011-1zm4-1a1 1 0 10-2 0v7a1 1 0 102 0V8z" clip-rule="evenodd"/></svg>
+                                        FDC Excel
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="chart-wrap chart-tall"><canvas id="chart-fdc"></canvas></div>
+                        </div>
+                        <div class="fdc-sidebar">
+                            <div class="card">
+                                <h3 class="card-title" style="margin-bottom:16px">Key Flow Exceedance Statistics</h3>
+                                <div class="fdc-stat-list" id="fdc-stat-list"></div>
+                            </div>
+                            <div class="card">
+                                <h3 class="card-title" style="margin-bottom:4px">⚡ Hydropower Estimate</h3>
+                                <div class="form-field">
+                                    <label class="field-label" for="net-head">Net Head (H)</label>
+                                    <div class="field-row">
+                                        <input type="number" id="net-head" class="field-input mono" placeholder="e.g., 200" min="0" step="1" oninput="updateHydropower()">
+                                        <span class="unit-tag">m</span>
+                                    </div>
+                                </div>
+                                <div class="form-field">
+                                    <label class="field-label" for="efficiency">Overall Efficiency (η)</label>
+                                    <div class="field-row">
+                                        <input type="number" id="efficiency" class="field-input mono" value="0.85" min="0.1" max="1" step="0.01" oninput="updateHydropower()">
+                                    </div>
+                                </div>
+                                <div class="hydro-result-box" id="hydro-result">
+                                    <div class="hydro-power-val" id="hydro-power">— kW</div>
+                                    <div class="hydro-breakdown" id="hydro-breakdown"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- TAB 4: HYDEST HYDROSITE (PRELIMINARY SITE RECONNAISSANCE)    -->
+            <!-- ============================================================ -->
+            <section id="tab-hydrosite" class="tab-content" role="tabpanel" aria-labelledby="nav-hydrosite">
+                
+                <!-- HydroSite Top Action & Scenario Bar -->
+                <div class="card" style="margin-bottom:16px; padding:12px 18px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; background:var(--bg-card-alt);">
+                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <span style="font-weight:700; color:var(--sky); font-size:0.88rem; display:flex; align-items:center; gap:6px;">
+                            <span>⚡ HydroSite Navigation:</span>
+                        </span>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-ghost" onclick="openBasinDashboardModal()">📊 Basin Dashboard</button>
+                            <button class="btn btn-sm btn-ghost" onclick="openComparisonModal()">⚖️ Compare Sites (<span id="compare-count-badge">0</span>)</button>
+                            <button class="btn btn-sm btn-ghost" onclick="openSensitivityModal()">📈 Sensitivity Analysis</button>
+                            <button class="btn btn-sm btn-ghost" onclick="openResearchModeModal()">⚙️ Research Mode</button>
+                            <button class="btn btn-sm btn-ghost" onclick="openDataSourcesModal()">ℹ️ Data Sources</button>
+                            <button class="btn btn-sm btn-ghost" onclick="openCustomHydrologyModal()">📤 Upload Gauge CSV</button>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <label for="hs-scenario-select" style="font-size:0.75rem; color:var(--txt-dim); font-weight:600;">MCDA Scenario:</label>
+                        <select id="hs-scenario-select" class="preset-select" style="padding:4px 10px; font-size:0.78rem;" onchange="changeMcdaScenario(this.value)">
+                            <option value="balanced" selected>Balanced (Standard WECS/DHM)</option>
+                            <option value="max_power">Maximum Power &amp; Head</option>
+                            <option value="low_environment">Low Environmental Impact</option>
+                            <option value="low_difficulty">Low Development Difficulty</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="hydrosite-layout">
+                    
+                    <!-- Left Control Panel -->
+                    <aside class="hydrosite-sidebar card">
+                        <div class="card-head">
+                            <div>
+                                <h2 class="card-title" style="display:flex;align-items:center;gap:8px;">
+                                    <span>HYDEST HydroSite</span>
+                                    <span class="badge badge-success">Reconnaissance v2.5</span>
+                                </h2>
+                                <p class="card-desc" style="margin-bottom:0;">Preliminary Hydropower Site Mapping for Nepal</p>
+                            </div>
+                        </div>
+
+                        <!-- Step 1: AOI Selection -->
+                        <div class="hs-section">
+                            <div class="hs-section-title">
+                                <span class="step-num">1</span>
+                                <span>Area of Interest (AOI)</span>
+                            </div>
+                            <div class="form-field">
+                                <label class="field-label" for="hs-basin-select">Nepal River Basin / Sub-basin</label>
+                                <select id="hs-basin-select" class="preset-select">
+                                    <option value="gandaki_marsyangdi" selected>Marsyangdi Sub-basin (Gandaki — 4,100 km²)</option>
+                                    <optgroup label="Gandaki Basin">
+                                        <option value="gandaki_trishuli">Trishuli Sub-basin (3,211 km²)</option>
+                                        <option value="gandaki_seti">Seti Gandaki Sub-basin (1,350 km²)</option>
+                                        <option value="gandaki_kali">Kali Gandaki Sub-basin (12,120 km²)</option>
+                                        <option value="gandaki_budhi">Budhi Gandaki Sub-basin (5,005 km²)</option>
+                                    </optgroup>
+                                    <optgroup label="Koshi Basin">
+                                        <option value="koshi_tamakoshi">Tamakoshi Sub-basin (1,650 km²)</option>
+                                        <option value="koshi_arun">Arun River Sub-basin (25,700 km²)</option>
+                                        <option value="koshi_dudh">Dudh Koshi Sub-basin (3,712 km²)</option>
+                                        <option value="koshi_sunkoshi">Sun Koshi Sub-basin (18,400 km²)</option>
+                                    </optgroup>
+                                    <optgroup label="Karnali Basin">
+                                        <option value="karnali_bheri">Bheri Sub-basin (12,290 km²)</option>
+                                        <option value="karnali_westseti">West Seti Sub-basin (4,100 km²)</option>
+                                        <option value="karnali_humla">Humla Karnali Sub-basin (6,400 km²)</option>
+                                    </optgroup>
+                                    <optgroup label="Mahakali Basin">
+                                        <option value="mahakali_chameliya">Chameliya Sub-basin (1,150 km²)</option>
+                                        <option value="mahakali_main">Mahakali Main River Basin (14,900 km²)</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                            <div class="btn-group" style="margin-top:6px;">
+                                <button class="btn btn-sm btn-ghost" id="hs-btn-draw-poly" title="Draw polygon AOI">✏️ Draw AOI</button>
+                                <button class="btn btn-sm btn-ghost" id="hs-btn-draw-rect" title="Draw rectangle AOI">⬛ Rectangle</button>
+                                <label class="btn btn-sm btn-ghost" style="cursor:pointer;" title="Upload GeoJSON/Shapefile boundary">
+                                    📁 Upload <input type="file" id="hs-file-upload" accept=".geojson,.json,.kml" style="display:none;">
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Step 2: DEM Source & Resolution -->
+                        <div class="hs-section">
+                            <div class="hs-section-title">
+                                <span class="step-num">2</span>
+                                <span>DEM &amp; Terrain Processing</span>
+                            </div>
+                            <div class="form-field">
+                                <label class="field-label" for="hs-dem-source">Elevation Source</label>
+                                <select id="hs-dem-source" class="preset-select">
+                                    <option value="copernicus">Copernicus 30m Global DEM (Recommended)</option>
+                                    <option value="srtm">SRTM / NASADEM 30m</option>
+                                    <option value="opentopo">OpenTopoMap High-Res Contours</option>
+                                </select>
+                            </div>
+                            <div class="layer-toggle-row">
+                                <label class="layer-check"><input type="checkbox" id="layer-rivers" checked> <span>River Centerlines</span></label>
+                                <label class="layer-check"><input type="checkbox" id="layer-watersheds" checked> <span>Catchment Boundary</span></label>
+                                <label class="layer-check"><input type="checkbox" id="layer-sites" checked> <span>Candidate Sites</span></label>
+                            </div>
+                        </div>
+
+                        <!-- Step 3: Stream Threshold -->
+                        <div class="hs-section">
+                            <div class="hs-section-title">
+                                <span class="step-num">3</span>
+                                <span>River Network Threshold</span>
+                            </div>
+                            <div class="form-field">
+                                <label class="field-label" for="hs-stream-thresh">Min. Drainage Area for Streams</label>
+                                <select id="hs-stream-thresh" class="preset-select">
+                                    <option value="1">1 km² (Micro streams)</option>
+                                    <option value="5">5 km² (Small tributaries)</option>
+                                    <option value="10" selected>10 km² (Standard rivers - Recommended)</option>
+                                    <option value="25">25 km² (Medium rivers)</option>
+                                    <option value="50">50 km² (Major river branches)</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-primary btn-full" id="hs-btn-detect" onclick="runAutoDetection()" style="margin-top:10px;">
+                                <svg viewBox="0 0 20 20" fill="currentColor" style="width:16px;height:16px;"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg>
+                                Auto-Detect Hydropower Sites
+                            </button>
+                        </div>
+
+                        <!-- Step 4: Export Options -->
+                        <div class="hs-section" style="border-bottom:none;">
+                            <div class="hs-section-title">
+                                <span class="step-num">4</span>
+                                <span>Export Reconnaissance Data</span>
+                            </div>
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-outline" id="hs-export-geojson">Export GeoJSON</button>
+                                <button class="btn btn-sm btn-outline" id="hs-export-csv">Export CSV</button>
+                            </div>
+                        </div>
+
+                    </aside>
+
+                    <!-- Right Main Workspace: Map & Detail Analysis Panels -->
+                    <div class="hydrosite-main">
+
+                        <!-- Map Container -->
+                        <div class="card map-card">
+                            <div class="card-head" style="margin-bottom:10px;">
+                                <div style="display:flex;align-items:center;gap:10px;">
+                                    <h3 class="card-title" id="map-status-title">Nepal Hydropower Potential Reconnaissance Map</h3>
+                                    <span class="badge badge-success" id="hs-site-count-badge">0 Sites Found</span>
+                                </div>
+                                <div class="map-controls-note">
+                                    💡 <em>Click any candidate site on the map or table to inspect. Drag Intake/Powerhouse to snap along river course.</em>
+                                </div>
+                            </div>
+                            <div id="hydrosite-map" class="map-viewport"></div>
+                        </div>
+
+                        <!-- Selected Candidate Site Inspector (Appears when site clicked) -->
+                        <div class="card hs-inspector-card" id="hs-inspector" style="display:none;">
+                            <div class="card-head">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <span class="badge badge-primary" id="insp-id" style="font-size:0.95rem;padding:4px 12px;">HYS-001</span>
+                                    <div>
+                                        <h3 class="card-title" id="insp-river-title">Marsyangdi River Reach</h3>
+                                        <span class="card-desc" id="insp-basin-sub">Gandaki Basin · Preliminary Candidate</span>
+                                    </div>
+                                </div>
+                                <div class="btn-group">
+                                    <span class="badge badge-warn" id="insp-scheme-badge" style="font-size:0.75rem;">Run-of-River (RoR)</span>
+                                    <button class="btn btn-sm btn-secondary" onclick="toggleCompareSite()" id="btn-toggle-compare">➕ Add to Compare</button>
+                                    <button class="btn btn-sm btn-outline" onclick="exportReconFactsheet()" id="btn-recon-pdf" title="Download official preliminary site reconnaissance factsheet">
+                                        📄 Feasibility Screening (PDF)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Top Metrics Strip -->
+                            <div class="hs-metrics-strip">
+                                <div class="hs-metric-box">
+                                    <div class="hs-m-label">Gross Head (H_g)</div>
+                                    <div class="hs-m-val" id="insp-head" style="color:var(--sky);">— m</div>
+                                    <div class="hs-m-sub" id="insp-net-head">Net Head ≈ — m</div>
+                                </div>
+                                <div class="hs-metric-box">
+                                    <div class="hs-m-label">Drainage Area</div>
+                                    <div class="hs-m-val" id="insp-area" style="color:var(--emerald);">— km²</div>
+                                    <div class="hs-m-sub">Catchment at intake</div>
+                                </div>
+                                <div class="hs-metric-box">
+                                    <div class="hs-m-label">River Slope</div>
+                                    <div class="hs-m-val" id="insp-slope" style="color:var(--amber);">— %</div>
+                                    <div class="hs-m-sub" id="insp-slope-grad">Gradient: 1:—</div>
+                                </div>
+                                <div class="hs-metric-box">
+                                    <div class="hs-m-label">Waterway Length</div>
+                                    <div class="hs-m-val" id="insp-length" style="color:var(--violet);">— km</div>
+                                    <div class="hs-m-sub" id="insp-tunnel-sub">Tunnel L ≈ — km</div>
+                                </div>
+                            </div>
+
+                            <!-- Interactive Elevation Profile Chart -->
+                            <div style="margin:20px 0;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                                    <h4 style="font-size:0.88rem;color:var(--txt-head);font-weight:700;">Longitudinal River Bed Profile</h4>
+                                    <span style="font-size:0.75rem;color:var(--txt-dim);">🔴 Intake &nbsp;|&nbsp; 🔵 Powerhouse &nbsp;|&nbsp; Solid Line = River Bed Elevation</span>
+                                </div>
+                                <div class="chart-wrap" style="height:220px;">
+                                    <canvas id="chart-profile"></canvas>
+                                </div>
+                            </div>
+
+                            <!-- Power Estimate & Head Adjustment Section -->
+                            <div class="two-col-grid" style="grid-template-columns: 1fr 1fr; margin-top:14px; gap:16px;">
+                                
+                                <!-- Elevation & Location Details -->
+                                <div class="card" style="padding:14px; background:var(--bg-input);">
+                                    <h4 style="font-size:0.82rem;font-weight:700;color:var(--sky);margin-bottom:10px;">📍 Waterway &amp; Location Parameters</h4>
+                                    <div class="hs-point-grid">
+                                        <div class="hs-pt-card intake">
+                                            <div class="hs-pt-title">🔴 Intake Point</div>
+                                            <div>Elev: <strong id="insp-elev-in">— m</strong></div>
+                                            <div style="font-size:0.75rem;color:var(--txt-dim);" id="insp-coords-in">Lat: —, Lon: —</div>
+                                        </div>
+                                        <div class="hs-pt-card powerhouse">
+                                            <div class="hs-pt-title">🔵 Powerhouse Point</div>
+                                            <div>Elev: <strong id="insp-elev-ph">— m</strong></div>
+                                            <div style="font-size:0.75rem;color:var(--txt-dim);" id="insp-coords-ph">Lat: —, Lon: —</div>
+                                        </div>
+                                    </div>
+                                    <div style="margin-top:10px; font-size:0.75rem; color:var(--txt-body); line-height:1.5;">
+                                        <div><strong>Shortcut Ratio (Tunnel/River):</strong> <span id="insp-shortcut-ratio">—</span></div>
+                                        <div><strong>Specific Head Drop (H/L):</strong> <span id="insp-specific-head">— m/km</span></div>
+                                    </div>
+                                    <p style="font-size:0.72rem;color:var(--txt-dim);margin-top:8px;">💡 Markers automatically snap to the exact river centerline channel when moved.</p>
+                                </div>
+
+                                <!-- Preliminary Power Capacity & Energy -->
+                                <div class="card" style="padding:14px; background:var(--bg-input);">
+                                    <h4 style="font-size:0.82rem;font-weight:700;color:var(--emerald);margin-bottom:10px;">⚡ Preliminary Power &amp; Energy Estimate</h4>
+                                    <div class="form-field" style="margin-bottom:8px;">
+                                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                                            <label class="field-label" style="font-size:0.75rem; margin-bottom:4px;">Design Discharge (Q_d)</label>
+                                            <button class="btn btn-sm btn-ghost" id="hs-btn-import-hydest" style="font-size:0.68rem; padding:2px 8px;" onclick="importHydestQ()">Import HYDEST Q₈₅</button>
+                                        </div>
+                                        <div class="field-row">
+                                            <input type="number" id="hs-input-q" class="field-input mono" placeholder="Enter design Q (m³/s)" min="0" step="0.1">
+                                            <span class="unit-tag">m³/s</span>
+                                        </div>
+                                    </div>
+                                    <div class="form-field" style="margin-bottom:10px;">
+                                        <label class="field-label" style="font-size:0.75rem; margin-bottom:4px;">Plant Efficiency (η)</label>
+                                        <div class="field-row">
+                                            <input type="number" id="hs-input-eta" class="field-input mono" value="0.85" min="0.1" max="1" step="0.01">
+                                            <span class="unit-tag">—</span>
+                                        </div>
+                                    </div>
+                                    <div class="hydro-result-box" style="margin-top:6px;padding:10px;">
+                                        <div class="hydro-power-val" id="hs-power-val" style="font-size:1.4rem;">—</div>
+                                        <div class="hydro-breakdown" id="hs-power-note" style="font-size:0.72rem;color:var(--amber);">Flow data required for power estimation.</div>
+                                        <div id="hs-energy-val" style="font-size:0.78rem; color:var(--txt-sky); font-weight:700; margin-top:4px;"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Multi-Criteria & Screening Audit Cards -->
+                            <div class="two-col-grid" style="grid-template-columns: 1fr 1fr; margin-top:16px; gap:16px;">
+                                <!-- Infrastructure & Proximity Audit -->
+                                <div class="card" style="padding:14px; background:var(--bg-input);">
+                                    <h4 style="font-size:0.82rem;font-weight:700;color:var(--violet);margin-bottom:8px;">🔌 Infrastructure &amp; Grid Proximity</h4>
+                                    <div style="font-size:0.76rem; line-height:1.6;" id="insp-infra-box">
+                                        <div>🛣️ <strong>Nearest Highway:</strong> <span id="insp-infra-hwy">—</span></div>
+                                        <div>⚡ <strong>Grid Substation:</strong> <span id="insp-infra-sub">—</span></div>
+                                        <div>🏭 <strong>Existing Hydro Conflict:</strong> <span id="insp-infra-ehp">—</span></div>
+                                    </div>
+                                </div>
+
+                                <!-- Environment & Hazard Audit -->
+                                <div class="card" style="padding:14px; background:var(--bg-input);">
+                                    <h4 style="font-size:0.82rem;font-weight:700;color:var(--amber);margin-bottom:8px;">🛡️ Environment &amp; Geohazard Audit</h4>
+                                    <div style="font-size:0.76rem; line-height:1.6;" id="insp-env-box">
+                                        <div>🌲 <strong>Protected Area Status:</strong> <span id="insp-env-pa">—</span></div>
+                                        <div>❄️ <strong>Cryosphere / Glacier:</strong> <span id="insp-env-cryo">—</span></div>
+                                        <div>⚠️ <strong>Geohazard Risk:</strong> <span id="insp-env-haz">—</span></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- Site Ranking Table -->
+                        <div class="card">
+                            <div class="card-head">
+                                <h3 class="card-title">Preliminary Hydropower Site Ranking</h3>
+                                <span class="badge badge-primary">Ranked by Multi-Criteria MCDA Score (0–100)</span>
+                            </div>
+                            <div class="table-scroll">
+                                <table class="data-table" id="hs-ranking-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Rank</th>
+                                            <th>Site Code</th>
+                                            <th>Basin / River</th>
+                                            <th>Gross Head (m)</th>
+                                            <th>Drainage Area (km²)</th>
+                                            <th>Reach Slope (%)</th>
+                                            <th>MCDA Score</th>
+                                            <th>Scheme Type</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="hs-ranking-tbody">
+                                        <tr>
+                                            <td colspan="9" style="text-align:center;color:var(--txt-dim);padding:24px;">Click "Auto-Detect Hydropower Sites" to analyze the selected basin.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- MODAL: SITE COMPARISON TOOL -->
+                <div class="hs-modal" id="modal-compare" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:900px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title">⚖️ Multi-Site Preliminary Hydropower Comparison</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <div class="table-scroll" id="compare-table-container">
+                            <p style="text-align:center; color:var(--txt-dim); padding:20px;">No sites selected for comparison. Click "Add to Compare" on candidate site cards.</p>
+                        </div>
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+                            <button class="btn btn-sm btn-outline" onclick="exportComparisonCsv()">Export Comparison CSV</button>
+                            <button class="btn btn-sm btn-primary" onclick="closeModals()">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: BASIN DASHBOARD -->
+                <div class="hs-modal" id="modal-basin-dash" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:850px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title" id="basin-dash-title">📊 Nepal River Basin Hydropower Dashboard</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <div id="basin-dash-content">
+                            <!-- Populated dynamically -->
+                        </div>
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                            <button class="btn btn-sm btn-primary" onclick="closeModals()">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: SENSITIVITY ANALYSIS -->
+                <div class="hs-modal" id="modal-sensitivity" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:850px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title">📈 Hydropower Sensitivity &amp; Scenario Analysis</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <p style="font-size:0.8rem; color:var(--txt-dim); margin-bottom:12px;">Evaluate how candidate site rankings change under varying hydrological design exceedance (Q90 vs Q75 vs Q50) and plant efficiencies.</p>
+                        <div class="table-scroll" id="sensitivity-table-container"></div>
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                            <button class="btn btn-sm btn-primary" onclick="closeModals()">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: RESEARCH MODE & CONFIG -->
+                <div class="hs-modal" id="modal-research-mode" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:750px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title">⚙️ Research Mode &amp; Study Configuration</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <p style="font-size:0.8rem; color:var(--txt-dim);">Export complete project settings, algorithm thresholds, MCDA weights, and dataset versions to JSON for reproducible scientific research.</p>
+                        <div style="margin:12px 0;">
+                            <textarea id="research-config-json" style="width:100%; height:180px; font-family:'JetBrains Mono',monospace; font-size:0.75rem; background:var(--bg-input); color:var(--txt-sky); border:1px solid var(--bdr); border-radius:6px; padding:10px;" readonly></textarea>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <button class="btn btn-sm btn-outline" onclick="downloadProjectConfig()">💾 Download Project JSON</button>
+                            <button class="btn btn-sm btn-primary" onclick="closeModals()">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: DATA SOURCES & PROVENANCE -->
+                <div class="hs-modal" id="modal-data-sources" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:800px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title">ℹ️ Data Provenance &amp; Authoritative Sources</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="data-table" style="font-size:0.76rem;">
+                                <thead>
+                                    <tr><th>Domain</th><th>Dataset Name</th><th>Source &amp; Version</th><th>Resolution / Coverage</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td><strong>Terrain / DEM</strong></td><td>Copernicus Global DEM (GLO-30) / SRTM</td><td>ESA / NASA / JAXA (EGM2008)</td><td>30-meter global grid</td></tr>
+                                    <tr><td><strong>Hydrology &amp; Gauges</strong></td><td>DHM River Station Master Records</td><td>Dept. of Hydrology &amp; Meteorology Nepal</td><td>17 Master Gauging Stations (1962–2020)</td></tr>
+                                    <tr><td><strong>Hydrological Method</strong></td><td>WECS/DHM (1990) Ungauged Regression</td><td>Water &amp; Energy Commission Secretariat</td><td>All Nepal River Basins</td></tr>
+                                    <tr><td><strong>Protected Areas</strong></td><td>World Database on Protected Areas (WDPA)</td><td>DNPWC Nepal / UNEP-WCMC</td><td>National Parks &amp; Conservation Areas</td></tr>
+                                    <tr><td><strong>Infrastructure</strong></td><td>OpenStreetMap Highways &amp; Power Nodes</td><td>OSM Contributors &amp; NEA Grid Maps</td><td>Nepal National Highways &amp; 132–400kV Substations</td></tr>
+                                    <tr><td><strong>Cryosphere / Glaciers</strong></td><td>Randolph Glacier Inventory (RGI 6.0)</td><td>GLIMS / ICIMOD Cryosphere Portal</td><td>Himalayan Catchment Outlines</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+                            <button class="btn btn-sm btn-primary" onclick="closeModals()">Close</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL: CUSTOM HYDROLOGY CSV UPLOAD -->
+                <div class="hs-modal" id="modal-custom-hydro" style="display:none;">
+                    <div class="hs-modal-backdrop" onclick="closeModals()"></div>
+                    <div class="hs-modal-content card" style="max-width:650px; width:95%;">
+                        <div class="card-head">
+                            <h3 class="card-title">📤 Upload Observed Hydrological Records</h3>
+                            <button class="btn btn-sm btn-ghost" onclick="closeModals()">✕</button>
+                        </div>
+                        <p style="font-size:0.8rem; color:var(--txt-dim); margin-bottom:12px;">Upload a custom CSV file with format: <code>Date, Station, Discharge (m3/s), Precipitation (mm)</code> to replace empirical regional estimates with measured data.</p>
+                        <div class="form-field">
+                            <input type="file" id="custom-hydro-file" accept=".csv,.xlsx" class="field-input">
+                        </div>
+                        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+                            <button class="btn btn-sm btn-outline" onclick="closeModals()">Cancel</button>
+                            <button class="btn btn-sm btn-primary" onclick="handleCustomHydroUpload()">Parse &amp; Ingest Records</button>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- TAB 5: REFERENCE -->
+            <section id="tab-reference" class="tab-content" role="tabpanel" aria-labelledby="nav-reference">
+                <div class="ref-grid">
+                    <div class="card ref-wide">
+                        <div class="card-head">
+                            <h2 class="card-title">HYDEST Monthly Coefficients &amp; Hydrological Reference</h2>
+                            <span class="badge badge-primary">WECS/DHM 1990</span>
+                        </div>
+                        <div class="table-scroll">
+                            <table class="data-table ref-table" id="coeff-table">
+                                <thead><tr><th>Month</th><th>C</th><th>A₁</th><th>A₂</th><th>A₃</th><th>Active Dependent Terms</th></tr></thead>
+                                <tbody id="coeff-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <footer class="footer" role="contentinfo">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <span class="footer-name">WECS Nepal HYDEST &amp; HydroSite</span>
+                <span class="footer-disc">Based on WECS/DHM (1990) &amp; DEM terrain analysis. For preliminary desk-study planning purposes only.</span>
+            </div>
+            <div class="footer-meta">
+                <span class="footer-ver">v2.1</span>
+                <span class="footer-sep">·</span>
+                <span class="footer-copy">Nepal Hydrology &amp; Hydropower</span>
+            </div>
+        </div>
+    </footer>
+
+    <div class="toast-wrap" id="toast" role="status" aria-live="polite"></div>
+    <div class="tip-bubble" id="tip-bubble" role="tooltip"></div>
+
+    <script src="app.js"></script>
+    <script src="hydrosite-data.js"></script>
+    <script src="hydrosite-engine.js"></script>
+    <script src="hydrosite.js"></script>
+</body>
+</html>
