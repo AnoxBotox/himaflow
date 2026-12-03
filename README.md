@@ -1,9 +1,9 @@
 ﻿# HimaFlow 🌊⚡
 
-**Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal (v3.0)**
+**Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal (v1.3)**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-3.0.0-cyan.svg)](CITATION.cff)
+[![Version](https://img.shields.io/badge/Version-1.3.0-cyan.svg)](CITATION.cff)
 [![Zero Build](https://img.shields.io/badge/Stack-Pure%20HTML5%20%2B%20ES6%20JS-purple.svg)]()
 
 > Developed by **Avishek Acharya**, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.  
@@ -74,7 +74,7 @@ npm.cmd test
 - **Methods Credited:** WECS/DHM (1990); Sharma & Adhikari / DHM (2004); Modified Dickens (Irrigation Research Institute, Roorkee).
 - **Validation Reference:** Subedi et al. (2022), *The Geographic Base* 9, `doi:10.3126/tgb.v9i1.55425`.
 - **How to Cite:**
-  > Acharya, A. (2026). HimaFlow: Hydrological estimation and hydropower site reconnaissance tool for Nepal (v3.0) [Software].
+  > Acharya, A. (2026). HimaFlow: Hydrological estimation and hydropower site reconnaissance tool for Nepal (v1.3) [Software].
 
 Licensed under the [MIT License](LICENSE).  
 **Disclaimer:** Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.

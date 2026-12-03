@@ -15,7 +15,7 @@
    ==================================================================== */
 
 const APP_NAME       = 'HimaFlow';
-const APP_VERSION    = '3.0';
+const APP_VERSION    = '1.3';
 const APP_SUBTITLE   = 'Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal';
 const APP_CREDITS    = 'Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.';
 const APP_DISCLAIMER = 'Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.';
@@ -243,13 +243,20 @@ function switchTab(name) {
   if (sec) sec.classList.add('active');
   if (btn) { btn.classList.add('active'); btn.setAttribute('aria-selected', 'true'); }
   if (name === 'hydrosite') {
-    if (typeof initHydroSite === 'function' && (!window.HS || !window.HS.map)) {
-      initHydroSite();
-    }
-    const m = (window.HS && window.HS.map) || (typeof hsState !== 'undefined' && hsState.map);
-    if (m) {
-      setTimeout(() => m.invalidateSize(), 150);
-    }
+    const activateMap = () => {
+      if (typeof initHydroSite === 'function' && (!window.HS || !window.HS.map)) {
+        initHydroSite(true);
+      }
+      const m = (window.HS && window.HS.map) || (typeof hsState !== 'undefined' && hsState.map);
+      if (m) {
+        m.invalidateSize(true);
+        if (typeof fitCurrentViewBounds === 'function' && (!window.HS._hasRenderedVisible)) {
+          window.HS._hasRenderedVisible = true;
+          fitCurrentViewBounds();
+        }
+      }
+    };
+    setTimeout(activateMap, 60);
   }
 }
 
@@ -350,8 +357,12 @@ function runHYDEST() {
 
   showToast('✅ Monthly flows calculated successfully!', 'success');
 
-  // Scroll to results after a short delay
-  setTimeout(() => el('hydest-results').scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  // Scroll to results only if Monthly Flow tab is currently active
+  setTimeout(() => {
+    if (el('tab-hydest')?.classList.contains('active')) {
+      el('hydest-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 120);
 }
 
 function clearHYDEST() {
@@ -1433,6 +1444,21 @@ function loadProject() {
    PRESETS
    ==================================================================== */
 
+const PRESET_TO_HS = {
+  marsyangdi:         { basin: 'gandaki', sub: 'marsyangdi', selectVal: 'gandaki_marsyangdi' },
+  marsyangdi_damauli: { basin: 'gandaki', sub: 'marsyangdi', selectVal: 'gandaki_marsyangdi' },
+  seti:               { basin: 'gandaki', sub: 'seti',       selectVal: 'gandaki_seti' },
+  kaligandaki:        { basin: 'gandaki', sub: 'kali',       selectVal: 'gandaki_kali' },
+  budhi:              { basin: 'gandaki', sub: 'budhi',      selectVal: 'gandaki_budhi' },
+  tamakoshi:          { basin: 'koshi',   sub: 'tamakoshi',  selectVal: 'koshi_tamakoshi' },
+  sunkoshi:           { basin: 'koshi',   sub: 'sunkoshi',   selectVal: 'koshi_sunkoshi' },
+  arun:               { basin: 'koshi',   sub: 'arun',       selectVal: 'koshi_arun' },
+  dudh:               { basin: 'koshi',   sub: 'dudh',       selectVal: 'koshi_dudh' },
+  trishuli:           { basin: 'gandaki', sub: 'trishuli',   selectVal: 'gandaki_trishuli' },
+  bheri:              { basin: 'karnali', sub: 'bheri',      selectVal: 'karnali_bheri' },
+  chameliya:          { basin: 'mahakali',sub: 'chameliya',  selectVal: 'mahakali_chameliya' },
+};
+
 function loadPreset(key) {
   if (!key) return;
   const p = PRESETS[key];
@@ -1443,6 +1469,21 @@ function loadPreset(key) {
   el('mmp').value          = p.mmp;
   el('area-3000').value    = p.a3000;
   if (el('flood-total-area')) el('flood-total-area').value = p.area;
+
+  const hsMap = PRESET_TO_HS[key];
+  if (hsMap) {
+    const hsSel = el('hs-basin-select');
+    if (hsSel) hsSel.value = hsMap.selectVal;
+    if (window.HS) {
+      if (window.HS.layerGroups?.drawItems) window.HS.layerGroups.drawItems.clearLayers();
+      window.HS.currentBasinKey = hsMap.basin;
+      window.HS.currentSubBasinId = hsMap.sub;
+      if (window.HS.map && typeof loadBasin === 'function') {
+        loadBasin(hsMap.basin, hsMap.sub);
+      }
+    }
+  }
+
   showToast(`📍 Loaded: ${p.name} (A, A₅₀₀₀, A₃₀₀₀, MMP filled — verify against DHM data)`, 'success');
   runHYDEST();
 }

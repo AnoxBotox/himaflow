@@ -251,6 +251,13 @@ const NEPAL_BASIN_REGIONS = {
     id: 'marsyangdi',
     name: 'Marsyangdi Sub-basin',
     basin: 'gandaki',
+    polygon: [
+      [27.96, 84.36],
+      [28.57, 84.22],
+      [28.57, 84.54],
+      [28.18, 84.54],
+      [27.96, 84.46]
+    ],
     rivers: [
       {
         id: 'marsyangdi_main',

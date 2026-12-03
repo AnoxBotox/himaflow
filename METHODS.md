@@ -1,6 +1,6 @@
 # HimaFlow — Hydrological & Hydropower Methods Reference
 
-**Version:** 3.0 (2026)  
+**Version:** 1.3 (2026)  
 **Author:** Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal  
 **Disclaimer:** Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.
 

@@ -62,9 +62,15 @@ function showToast(msg, type = 'info') {
 }
 
 /** Initialize the HydroSite Map & Control Panels */
-function initHydroSite() {
+function initHydroSite(force = false) {
   const mapEl = document.getElementById('hydrosite-map');
   if (!mapEl || HS.map) return;
+
+  // Defer Leaflet map creation while #tab-hydrosite is hidden (0x0 container causes fitBounds to clamp to zoom 17)
+  if (!force && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const tab = document.getElementById('tab-hydrosite');
+    if (tab && window.getComputedStyle(tab).display === 'none') return;
+  }
 
   // Center on Nepal
   HS.map = L.map('hydrosite-map', {
@@ -73,7 +79,12 @@ function initHydroSite() {
     zoomControl: true,
   });
 
-  // Base Layers
+  // Base Layers (Esri World Topo default for reliable worldwide tile loading)
+  const esriTopoTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 18,
+    attribution: 'Tiles &copy; Esri World Topo Map'
+  });
+
   const topoTile = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
     maxZoom: 17,
     attribution: 'Map data: &copy; OpenStreetMap contributors, SRTM | Style: &copy; OpenTopoMap'
@@ -89,7 +100,7 @@ function initHydroSite() {
     attribution: '&copy; OpenStreetMap contributors'
   });
 
-  topoTile.addTo(HS.map);
+  esriTopoTile.addTo(HS.map);
 
   // Initialize Layer Groups
   HS.layerGroups.rivers         = L.layerGroup().addTo(HS.map);
@@ -103,9 +114,10 @@ function initHydroSite() {
   HS.layerGroups.protectedAreas = L.layerGroup().addTo(HS.map);
   HS.layerGroups.drawItems      = new L.FeatureGroup().addTo(HS.map);
 
-  // Layer Control
+  // Layer Control (collapsed so it does not cover the map viewport)
   L.control.layers({
-    'Topographic DEM (OpenTopo)': topoTile,
+    'Terrain Topographic (Esri)': esriTopoTile,
+    'OpenTopoMap Contours': topoTile,
     'Satellite Imagery (Esri)': satTile,
     'Standard OSM': osmTile
   }, {
@@ -117,7 +129,7 @@ function initHydroSite() {
     '🔌 Grid Substations (400/220/132kV)': HS.layerGroups.substations,
     '🛣️ National Highway Corridors': HS.layerGroups.highways,
     '🛡️ National Parks & Protected Areas': HS.layerGroups.protectedAreas
-  }, { position: 'topright', collapsed: false }).addTo(HS.map);
+  }, { position: 'topright', collapsed: true }).addTo(HS.map);
 
   // AOI Draw Tools (Guarded if Leaflet.draw is loaded)
   if (L.Control && L.Control.Draw) {
@@ -136,9 +148,10 @@ function initHydroSite() {
 
     const createdEvt = (L.Draw && L.Draw.Event && L.Draw.Event.CREATED) || 'draw:created';
     HS.map.on(createdEvt, function (e) {
+      HS.activeDrawHandler = null;
       HS.layerGroups.drawItems.clearLayers();
       HS.layerGroups.drawItems.addLayer(e.layer);
-      HS.map.fitBounds(e.layer.getBounds(), { padding: [20, 20] });
+      HS.map.fitBounds(e.layer.getBounds(), { padding: [25, 25], maxZoom: 12 });
       showToast('📍 Custom AOI defined — scanning rivers & terrain inside AOI...', 'info');
       runAutoDetection();
     });
@@ -163,13 +176,34 @@ function initHydroSite() {
 
   bindHydroSiteEvents();
 
-  // Load default Gandaki - Marsyangdi Sub-basin
-  loadBasin('gandaki', 'marsyangdi');
-  console.log('⚡ HYDEST Nepal HydroSite v2.5 master controller initialized.');
+  // Load default Gandaki - Marsyangdi Sub-basin & its candidate sites immediately
+  loadBasin(HS.currentBasinKey || 'gandaki', HS.currentSubBasinId || 'marsyangdi');
+  console.log('⚡ HimaFlow HydroSite v1.3 master controller initialized.');
+}
+
+/** Fit map view to active AOI or sub-basin bounds safely after container becomes visible */
+function fitCurrentViewBounds() {
+  if (!HS.map) return;
+  const aoiFilter = extractAoiFilter();
+  if (aoiFilter && aoiFilter.bounds) {
+    const b = aoiFilter.bounds;
+    HS.map.fitBounds([[b.south, b.west], [b.north, b.east]], { padding: [25, 25], maxZoom: 12 });
+    return;
+  }
+  const region = resolveBasinRegion(HS.currentBasinKey || 'gandaki', HS.currentSubBasinId || 'marsyangdi');
+  if (region && region.bounds) {
+    HS.map.fitBounds(region.bounds, { padding: [25, 25], maxZoom: 11 });
+  } else {
+    const basin = HS_DATA.basins[HS.currentBasinKey || 'gandaki'];
+    if (basin && basin.bounds) HS.map.fitBounds(basin.bounds, { padding: [25, 25], maxZoom: 10 });
+  }
 }
 
 /** Wire up all UI Event Listeners */
 function bindHydroSiteEvents() {
+  if (HS._eventsBound) return;
+  HS._eventsBound = true;
+
   document.getElementById('hs-basin-select')?.addEventListener('change', (e) => {
     if (HS.layerGroups.drawItems) HS.layerGroups.drawItems.clearLayers();
     updateAoiStatusUI(null);
@@ -184,12 +218,7 @@ function bindHydroSiteEvents() {
   });
 
   document.getElementById('hs-stream-thresh')?.addEventListener('change', () => {
-    const aoiFilter = extractAoiFilter();
-    if (aoiFilter) {
-      runAutoDetection();
-    } else {
-      loadBasin(HS.currentBasinKey, HS.currentSubBasinId);
-    }
+    runAutoDetection();
   });
 
   document.getElementById('hs-dem-source')?.addEventListener('change', (e) => {
@@ -198,13 +227,27 @@ function bindHydroSiteEvents() {
     showToast(`DEM Source: ${meta.name} (${meta.resolution_m}m)`, 'info');
   });
 
+  // Wire sidebar layer checkboxes
+  const toggleLayer = (chkId, layerGroup) => {
+    document.getElementById(chkId)?.addEventListener('change', (e) => {
+      if (!HS.map || !layerGroup) return;
+      if (e.target.checked) HS.map.addLayer(layerGroup);
+      else HS.map.removeLayer(layerGroup);
+    });
+  };
+  toggleLayer('layer-rivers', HS.layerGroups.rivers);
+  toggleLayer('layer-watersheds', HS.layerGroups.catchments);
+  toggleLayer('layer-sites', HS.layerGroups.candidateSites);
+
   // hs-btn-detect uses inline onclick="runAutoDetection()" in index.html to avoid double invocation
   document.getElementById('hs-export-geojson')?.addEventListener('click', exportSitesGeoJSON);
   document.getElementById('hs-export-csv')?.addEventListener('click', exportSitesCSV);
 
   document.getElementById('hs-btn-draw-poly')?.addEventListener('click', () => {
     if (L.Draw && L.Draw.Polygon) {
-      new L.Draw.Polygon(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } }).enable();
+      if (HS.activeDrawHandler && typeof HS.activeDrawHandler.disable === 'function') HS.activeDrawHandler.disable();
+      HS.activeDrawHandler = new L.Draw.Polygon(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } });
+      HS.activeDrawHandler.enable();
       showToast('✏️ Click vertices on the map to draw an AOI polygon (double-click to finish).', 'info');
     } else {
       showToast('⚠️ Map drawing library not loaded.', 'error');
@@ -212,7 +255,9 @@ function bindHydroSiteEvents() {
   });
   document.getElementById('hs-btn-draw-rect')?.addEventListener('click', () => {
     if (L.Draw && L.Draw.Rectangle) {
-      new L.Draw.Rectangle(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } }).enable();
+      if (HS.activeDrawHandler && typeof HS.activeDrawHandler.disable === 'function') HS.activeDrawHandler.disable();
+      HS.activeDrawHandler = new L.Draw.Rectangle(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } });
+      HS.activeDrawHandler.enable();
       showToast('⬛ Click and drag on the map to draw an AOI rectangle.', 'info');
     } else {
       showToast('⚠️ Map drawing library not loaded.', 'error');
@@ -222,13 +267,6 @@ function bindHydroSiteEvents() {
 
   document.getElementById('hs-input-q')?.addEventListener('input', recalcSitePower);
   document.getElementById('hs-input-eta')?.addEventListener('input', recalcSitePower);
-
-  // Tab switcher resize handler
-  document.getElementById('nav-hydrosite')?.addEventListener('click', () => {
-    setTimeout(() => {
-      if (HS.map) HS.map.invalidateSize();
-    }, 180);
-  });
 }
 
 /** Render DHM Hydrological Gauge Station Markers */
@@ -240,8 +278,10 @@ function renderDhmGaugesLayer() {
       html: `<div style="background:#0284c7;color:white;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;border:1.5px solid white;box-shadow:0 0 6px rgba(0,0,0,0.4);">📊</div>`,
       iconSize: [22, 22]
     });
+    const infoHtml = `<strong>DHM #${st.id}: ${st.name}</strong><br>River: ${st.river} (${st.basin})<br>Catchment: ${st.area_km2} km² | Elev: ${st.elev} m<br>Mean Q: ${st.mean_flow} m³/s | Q₈₅: ${st.q85} m³/s | Q₅₀: ${st.q50} m³/s<br>Record Period: ${st.years}`;
     const m = L.marker([st.lat, st.lon], { icon }).addTo(HS.layerGroups.dhmGauges);
-    m.bindTooltip(`<strong>DHM #${st.id}: ${st.name}</strong><br>River: ${st.river} (${st.basin})<br>Catchment: ${st.area_km2} km² | Mean Q: ${st.mean_flow} m³/s<br>Period: ${st.years}`, { sticky: true });
+    m.bindTooltip(infoHtml, { sticky: true });
+    m.bindPopup(infoHtml);
   });
 }
 
@@ -256,8 +296,10 @@ function renderExistingHydroLayer() {
       html: `<div style="background:${color};color:white;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;border:1.5px solid white;box-shadow:0 0 6px rgba(0,0,0,0.4);">🏭</div>`,
       iconSize: [22, 22]
     });
+    const infoHtml = `<strong>${hp.name}</strong> (${hp.id})<br>River: ${hp.river} | Type: ${hp.type}<br>Capacity: <strong>${hp.capacity_mw} MW</strong> | Gross Head: ${hp.gross_head_m} m<br>Status: ${hp.status}`;
     const m = L.marker([hp.lat, hp.lon], { icon }).addTo(HS.layerGroups.existingHydro);
-    m.bindTooltip(`<strong>${hp.name}</strong><br>Capacity: ${hp.capacity_mw} MW (${hp.type})<br>Head: ${hp.gross_head_m}m | Status: ${hp.status}`, { sticky: true });
+    m.bindTooltip(infoHtml, { sticky: true });
+    m.bindPopup(infoHtml);
   });
 }
 
@@ -270,8 +312,10 @@ function renderSubstationsLayer() {
       html: `<div style="background:#8b5cf6;color:white;width:20px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;border:1.5px solid white;box-shadow:0 0 6px rgba(0,0,0,0.4);">🔌</div>`,
       iconSize: [20, 20]
     });
+    const infoHtml = `<strong>${sub.name}</strong><br>Voltage: ${sub.voltage_kv} kV Grid Substation`;
     const m = L.marker([sub.lat, sub.lon], { icon }).addTo(HS.layerGroups.substations);
-    m.bindTooltip(`<strong>${sub.name}</strong><br>Voltage: ${sub.voltage_kv} kV Grid Substation`, { sticky: true });
+    m.bindTooltip(infoHtml, { sticky: true });
+    m.bindPopup(infoHtml);
   });
 }
 
@@ -344,7 +388,7 @@ function buildBasinAreaGeometry(basinKey, subBasinId) {
   };
 }
 
-/** Load a selected Basin & Sub-basin */
+/** Load a selected Basin & Sub-basin and populate its candidate sites */
 function loadBasin(basinKey, subBasinId) {
   const basin = HS_DATA.basins[basinKey];
   if (!basin) return;
@@ -353,10 +397,13 @@ function loadBasin(basinKey, subBasinId) {
   HS.currentSubBasinId = subBasinId || basin.sub_basins[0].id;
 
   const region = resolveBasinRegion(basinKey, HS.currentSubBasinId);
+
+  if (!HS.map) return;
+
   if (region && region.bounds) {
-    HS.map.fitBounds(region.bounds, { padding: [20, 20] });
+    HS.map.fitBounds(region.bounds, { padding: [25, 25], maxZoom: 11 });
   } else {
-    HS.map.fitBounds(basin.bounds);
+    HS.map.fitBounds(basin.bounds, { padding: [25, 25], maxZoom: 10 });
   }
 
   // Clear previous dynamic layers
@@ -366,10 +413,6 @@ function loadBasin(basinKey, subBasinId) {
   HS.layerGroups.activeReach.clearLayers();
   HS.candidateSites = [];
   HS.selectedSite = null;
-
-  document.getElementById('hs-inspector').style.display = 'none';
-  document.getElementById('hs-site-count-badge').textContent = '0 Sites Found';
-  document.getElementById('hs-ranking-tbody').innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--txt-dim);padding:24px;">Click "Auto-Detect Hydropower Sites" to search ${region ? region.name : basin.name}.</td></tr>`;
 
   // Draw sub-basin catchment boundary (or parent basin bounds)
   const polyCoords = (region && region.polygon) ? region.polygon : [[basin.bounds[0][0], basin.bounds[0][1]], [basin.bounds[1][0], basin.bounds[0][1]], [basin.bounds[1][0], basin.bounds[1][1]], [basin.bounds[0][0], basin.bounds[1][1]]];
@@ -395,6 +438,9 @@ function loadBasin(basinKey, subBasinId) {
         .addTo(HS.layerGroups.rivers);
     });
   }
+
+  // Automatically populate loaded candidate sites for the selected basin
+  runAutoDetection({ skipFit: true });
 }
 
 /** Extract bounds and optional polygon rings from drawn/uploaded AOI layers */
@@ -977,18 +1023,19 @@ async function detectFromLiveOsmDem(aoiFilter, params, runId, existingReaches, f
 }
 
 /** Run Complete Automated Screening & Candidate Site Identification */
-function runAutoDetection() {
+function runAutoDetection(opts = {}) {
   const runId = ++HS.detectRunId;
   const basinKey = HS.currentBasinKey || 'gandaki';
   const subBasinId = HS.currentSubBasinId || 'marsyangdi';
   const threshold = parseFloat(document.getElementById('hs-stream-thresh')?.value || '10');
 
-  if (!HS.map && typeof initHydroSite === 'function') initHydroSite();
+  if (!HS.map && typeof initHydroSite === 'function') initHydroSite(true);
   if (HS.map && !HS.layerGroups.candidateSites) HS.layerGroups.candidateSites = L.layerGroup().addTo(HS.map);
   if (HS.map && !HS.layerGroups.activeReach) HS.layerGroups.activeReach = L.layerGroup().addTo(HS.map);
 
   HS.candidateSites = [];
   HS.selectedSite = null;
+  HS._lastInspectedSiteId = null;
   if (HS.layerGroups.candidateSites) HS.layerGroups.candidateSites.clearLayers();
   if (HS.layerGroups.activeReach) HS.layerGroups.activeReach.clearLayers();
 
@@ -1034,9 +1081,9 @@ function runAutoDetection() {
     if (HS.candidateSites.length > 0) {
       setDetectionLoadingState(false);
       finalizeDetectionUI();
-      showToast(`✅ Found ${HS.candidateSites.length} candidate site(s) inside AOI! Checking OSM tributaries...`, 'success');
+      if (!opts.skipToast) showToast(`✅ Found ${HS.candidateSites.length} candidate site(s) inside AOI! Checking OSM tributaries...`, 'success');
     } else {
-      showToast('🔍 No preloaded stream match — querying OSM waterways & Copernicus DEM...', 'info');
+      if (!opts.skipToast) showToast('🔍 No preloaded stream match — querying OSM waterways & Copernicus DEM...', 'info');
     }
     detectFromLiveOsmDem(aoiFilter, params, runId, result.existingMidpoints, result.reason);
     return;
@@ -1045,7 +1092,8 @@ function runAutoDetection() {
   setDetectionLoadingState(false);
   finalizeDetectionUI(result.reason);
   if (HS.candidateSites.length > 0) {
-    showToast(`✅ ${HS.candidateSites.length} Candidate Sites Detected with Hydrology, Infrastructure & Environmental Audits!`, 'success');
+    if (!opts.skipFit && typeof fitCurrentViewBounds === 'function') fitCurrentViewBounds();
+    if (!opts.skipToast) showToast(`✅ ${HS.candidateSites.length} Candidate Sites Detected with Hydrology, Infrastructure & Environmental Audits!`, 'success');
   } else {
     showToast(`⚠️ ${result.reason}`, 'info');
   }
@@ -1166,7 +1214,12 @@ function selectCandidateSite(site) {
     recalculateActiveReach();
   });
 
-  HS.map.panTo([site.intake.lat, site.intake.lon]);
+  if (HS.map && HS.selectedSite) {
+    HS.map.fitBounds([
+      [site.intake.lat, site.intake.lon],
+      [site.powerhouse.lat, site.powerhouse.lon]
+    ], { padding: [60, 60], maxZoom: 12 });
+  }
   updateInspectorPanel(site);
 }
 
@@ -1241,9 +1294,10 @@ function updateInspectorPanel(site) {
   }
 
   const qInput = document.getElementById('hs-input-q');
-  if (qInput && !qInput.value) {
+  if (qInput && (HS._lastInspectedSiteId !== site.id || !qInput.value)) {
     qInput.value = site.qDesign.toFixed(2);
   }
+  HS._lastInspectedSiteId = site.id;
 
   renderElevationProfile(site);
   recalcSitePower();
@@ -1425,7 +1479,7 @@ function exportReconFactsheet() {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.text(`Site: ${site.id} · River: ${site.river} · Basin: ${site.basin} · Date: ${new Date().toLocaleDateString()}`, 14, 21);
-  doc.text(`Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal (v3.0)`, 14, 27);
+  doc.text(`Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal (v1.3)`, 14, 27);
 
   // 2. Technical Parameters Table
   const rows = [
@@ -1517,7 +1571,7 @@ function exportSitesGeoJSON() {
     type: 'FeatureCollection',
     name: 'HimaFlow_Nepal_Reconnaissance_Candidates',
     metadata: {
-      tool: 'HimaFlow v3.0',
+      tool: 'HimaFlow v1.3',
       developer: 'Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.',
       disclaimer: 'Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.'
     },
@@ -1547,7 +1601,7 @@ function exportSitesCSV() {
   ]);
 
   const csv = [
-    '# HimaFlow v3.0 — HydroSite Reconnaissance Candidate Ranking',
+    '# HimaFlow v1.3 — HydroSite Reconnaissance Candidate Ranking',
     headers.join(','),
     ...rows.map(r => r.join(',')),
     '# Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.',
@@ -1683,7 +1737,7 @@ function exportComparisonCsv() {
     ['MCDA Score', ...sites.map(s => s.score)]
   ];
   const csv = [
-    '# HimaFlow v3.0 — Multi-Site Comparison Matrix',
+    '# HimaFlow v1.3 — Multi-Site Comparison Matrix',
     headers.join(','),
     ...rows.map(r => r.join(',')),
     '# Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.',
@@ -1828,7 +1882,7 @@ function openResearchModeModal() {
 
   const config = {
     project_name: 'HimaFlow_Nepal_Reconnaissance_Study',
-    system_version: '3.0',
+    system_version: '1.3',
     developer: 'Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal',
     disclaimer: 'Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.',
     date_timestamp: new Date().toISOString(),
@@ -1929,6 +1983,7 @@ window.exportSitesCSV = exportSitesCSV;
 window.detectSites = detectSites;
 window.buildBasinAreaGeometry = buildBasinAreaGeometry;
 window.resolveBasinRegion = resolveBasinRegion;
+window.fitCurrentViewBounds = fitCurrentViewBounds;
 window.runAutoDetection = runAutoDetection;
 window.clearCustomAOI = clearCustomAOI;
 window.initHydroSite = initHydroSite;

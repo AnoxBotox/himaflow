@@ -233,7 +233,7 @@ const HS_ENGINE = {
         const startPt = interpPt(p1, p2, t0);
         const endPt = interpPt(p1, p2, t1);
         const segKm = HS_ENGINE.spatial.haversineKm(startPt[0], startPt[1], endPt[0], endPt[1]);
-        const steps = aoiFilter.isPolygon ? Math.max(4, Math.ceil(segKm / stepKm)) : 1;
+        const steps = (t0 > 0 && t1 < 1) ? Math.max(2, Math.ceil(segKm / stepKm)) : 1;
 
         for (let s = 0; s <= steps; s++) {
           const t = t0 + (t1 - t0) * (s / steps);

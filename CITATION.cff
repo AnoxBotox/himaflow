@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "HimaFlow"
 subtitle: "Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal"
-version: "3.0.0"
+version: "1.3.0"
 date-released: "2026"
 type: software
 authors:
