@@ -736,6 +736,73 @@ const NEPAL_BASIN_REGIONS = {
         ]
       }
     ]
+  },
+
+  // ── BAGMATI & WEST RAPTI BASINS ────────────────────────────────────
+  bagmati_middle: {
+    id: 'middle_bagmati',
+    name: 'Bagmati Basin (Upper & Middle Reach)',
+    basin: 'bagmati',
+    rivers: [
+      {
+        id: 'bagmati_main',
+        name: 'Bagmati River (Chobhar – Pandheradovan)',
+        type: 'Main River Stem',
+        area: 2720,
+        points: [
+          [27.765, 85.425, 1620, 85],
+          [27.662, 85.292, 1275, 580],
+          [27.555, 85.275, 980, 920],
+          [27.435, 85.315, 640, 1450],
+          [27.315, 85.415, 360, 2120],
+          [27.185, 85.495, 185, 2720]
+        ]
+      },
+      {
+        id: 'kulekhani_khola',
+        name: 'Kulekhani Khola',
+        type: 'Major Tributary',
+        area: 215,
+        points: [
+          [27.615, 85.155, 1520, 125],
+          [27.565, 85.195, 1140, 175],
+          [27.515, 85.235, 820, 215]
+        ]
+      }
+    ]
+  },
+
+  west_rapti_mari: {
+    id: 'mari',
+    name: 'West Rapti Basin (Madi & Jhimruk)',
+    basin: 'west_rapti',
+    rivers: [
+      {
+        id: 'mari_khola_rapti',
+        name: 'Madi Khola (West Rapti)',
+        type: 'Main River Stem',
+        area: 1850,
+        points: [
+          [28.345, 82.615, 1680, 420],
+          [28.225, 82.685, 1120, 880],
+          [28.115, 82.785, 760, 1340],
+          [27.985, 82.845, 490, 1850],
+          [27.865, 82.645, 280, 3400]
+        ]
+      },
+      {
+        id: 'jhimruk_khola',
+        name: 'Jhimruk Khola',
+        type: 'Major Tributary',
+        area: 1250,
+        points: [
+          [28.215, 82.965, 1420, 310],
+          [28.115, 82.905, 960, 680],
+          [28.015, 82.865, 610, 1020],
+          [27.955, 82.835, 460, 1250]
+        ]
+      }
+    ]
   }
 };
 
@@ -746,6 +813,9 @@ NEPAL_BASIN_REGIONS['gandaki_budhi_gandaki'] = NEPAL_BASIN_REGIONS['gandaki_budh
 NEPAL_BASIN_REGIONS['koshi_dudhkoshi']        = NEPAL_BASIN_REGIONS['koshi_dudh'];
 NEPAL_BASIN_REGIONS['karnali_west_seti']     = NEPAL_BASIN_REGIONS['karnali_westseti'];
 NEPAL_BASIN_REGIONS['karnali_humla_karnali'] = NEPAL_BASIN_REGIONS['karnali_humla'];
+NEPAL_BASIN_REGIONS['bagmati_upper_bagmati'] = NEPAL_BASIN_REGIONS['bagmati_middle'];
+NEPAL_BASIN_REGIONS['bagmati_middle_bagmati']= NEPAL_BASIN_REGIONS['bagmati_middle'];
+NEPAL_BASIN_REGIONS['west_rapti_jhimruk']    = NEPAL_BASIN_REGIONS['west_rapti_mari'];
 
 // Attach to data object and browser global window
 HS_DATA.basin_regions = NEPAL_BASIN_REGIONS;

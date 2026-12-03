@@ -39,6 +39,7 @@ const HS = {
   comparedSiteIds: new Set(),
   profileChart: null,
   fdcChart: null,
+  detectRunId: 0,
 };
 
 /** Notification Toast Utility with fallback */
@@ -137,8 +138,19 @@ function initHydroSite() {
     HS.map.on(createdEvt, function (e) {
       HS.layerGroups.drawItems.clearLayers();
       HS.layerGroups.drawItems.addLayer(e.layer);
-      HS.map.fitBounds(e.layer.getBounds());
-      showToast('📍 Custom AOI defined. Click Auto-Detect Sites to evaluate.', 'info');
+      HS.map.fitBounds(e.layer.getBounds(), { padding: [20, 20] });
+      showToast('📍 Custom AOI defined — scanning rivers & terrain inside AOI...', 'info');
+      runAutoDetection();
+    });
+
+    const editedEvt = (L.Draw && L.Draw.Event && L.Draw.Event.EDITED) || 'draw:edited';
+    HS.map.on(editedEvt, function () {
+      runAutoDetection();
+    });
+
+    const deletedEvt = (L.Draw && L.Draw.Event && L.Draw.Event.DELETED) || 'draw:deleted';
+    HS.map.on(deletedEvt, function () {
+      clearCustomAOI();
     });
   }
 
@@ -159,16 +171,25 @@ function initHydroSite() {
 /** Wire up all UI Event Listeners */
 function bindHydroSiteEvents() {
   document.getElementById('hs-basin-select')?.addEventListener('change', (e) => {
+    if (HS.layerGroups.drawItems) HS.layerGroups.drawItems.clearLayers();
+    updateAoiStatusUI(null);
     const val = e.target.value;
     if (val.startsWith('gandaki_')) loadBasin('gandaki', val.replace('gandaki_', ''));
     else if (val.startsWith('koshi_')) loadBasin('koshi', val.replace('koshi_', ''));
     else if (val.startsWith('karnali_')) loadBasin('karnali', val.replace('karnali_', ''));
     else if (val.startsWith('mahakali_')) loadBasin('mahakali', val.replace('mahakali_', ''));
+    else if (val.startsWith('bagmati_')) loadBasin('bagmati', val.replace('bagmati_', ''));
+    else if (val.startsWith('west_rapti_')) loadBasin('west_rapti', val.replace('west_rapti_', ''));
     else loadBasin('gandaki', 'marsyangdi');
   });
 
   document.getElementById('hs-stream-thresh')?.addEventListener('change', () => {
-    loadBasin(HS.currentBasinKey, HS.currentSubBasinId);
+    const aoiFilter = extractAoiFilter();
+    if (aoiFilter) {
+      runAutoDetection();
+    } else {
+      loadBasin(HS.currentBasinKey, HS.currentSubBasinId);
+    }
   });
 
   document.getElementById('hs-dem-source')?.addEventListener('change', (e) => {
@@ -181,8 +202,22 @@ function bindHydroSiteEvents() {
   document.getElementById('hs-export-geojson')?.addEventListener('click', exportSitesGeoJSON);
   document.getElementById('hs-export-csv')?.addEventListener('click', exportSitesCSV);
 
-  document.getElementById('hs-btn-draw-poly')?.addEventListener('click', () => new L.Draw.Polygon(HS.map).enable());
-  document.getElementById('hs-btn-draw-rect')?.addEventListener('click', () => new L.Draw.Rectangle(HS.map).enable());
+  document.getElementById('hs-btn-draw-poly')?.addEventListener('click', () => {
+    if (L.Draw && L.Draw.Polygon) {
+      new L.Draw.Polygon(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } }).enable();
+      showToast('✏️ Click vertices on the map to draw an AOI polygon (double-click to finish).', 'info');
+    } else {
+      showToast('⚠️ Map drawing library not loaded.', 'error');
+    }
+  });
+  document.getElementById('hs-btn-draw-rect')?.addEventListener('click', () => {
+    if (L.Draw && L.Draw.Rectangle) {
+      new L.Draw.Rectangle(HS.map, { shapeOptions: { color: '#f59e0b', weight: 2 } }).enable();
+      showToast('⬛ Click and drag on the map to draw an AOI rectangle.', 'info');
+    } else {
+      showToast('⚠️ Map drawing library not loaded.', 'error');
+    }
+  });
   document.getElementById('hs-file-upload')?.addEventListener('change', handleBoundaryUpload);
 
   document.getElementById('hs-input-q')?.addEventListener('input', recalcSitePower);
@@ -342,6 +377,89 @@ function loadBasin(basinKey, subBasinId) {
   }
 }
 
+/** Extract bounds and optional polygon rings from drawn/uploaded AOI layers */
+function extractAoiFilter() {
+  if (!HS.layerGroups.drawItems || typeof HS.layerGroups.drawItems.getLayers !== 'function') return null;
+  const dLayers = HS.layerGroups.drawItems.getLayers();
+  if (!dLayers || dLayers.length === 0) return null;
+
+  let south = Infinity, west = Infinity, north = -Infinity, east = -Infinity;
+  const polygons = [];
+  let isPolygon = false;
+
+  const collectRings = (layer) => {
+    if (!layer) return;
+    if (typeof layer.getLayers === 'function') {
+      layer.getLayers().forEach(collectRings);
+      return;
+    }
+    if (typeof layer.getBounds === 'function') {
+      const b = layer.getBounds();
+      if (b && b.isValid && b.isValid()) {
+        south = Math.min(south, b.getSouth());
+        west = Math.min(west, b.getWest());
+        north = Math.max(north, b.getNorth());
+        east = Math.max(east, b.getEast());
+      }
+    }
+    const isRect = (typeof L !== 'undefined' && L.Rectangle && layer instanceof L.Rectangle);
+    if (!isRect && typeof layer.getLatLngs === 'function') {
+      const latlngs = layer.getLatLngs();
+      const walk = (arr) => {
+        if (!Array.isArray(arr) || arr.length === 0) return;
+        if (arr[0] && typeof arr[0].lat === 'number') {
+          if (arr.length >= 3) {
+            polygons.push(arr.map(ll => [ll.lat, ll.lng]));
+            isPolygon = true;
+          }
+        } else {
+          arr.forEach(walk);
+        }
+      };
+      walk(latlngs);
+    }
+  };
+
+  dLayers.forEach(collectRings);
+  if (!isFinite(south) || !isFinite(north) || !isFinite(west) || !isFinite(east)) return null;
+
+  const midLat = (south + north) / 2;
+  const heightKm = HS_ENGINE.spatial.haversineKm(south, west, north, west);
+  const widthKm = HS_ENGINE.spatial.haversineKm(midLat, west, midLat, east);
+  return {
+    bounds: { south, west, north, east },
+    polygons,
+    isPolygon,
+    heightKm: parseFloat(heightKm.toFixed(1)),
+    widthKm: parseFloat(widthKm.toFixed(1))
+  };
+}
+
+/** Show or hide AOI indicator badge & Clear AOI button */
+function updateAoiStatusUI(aoiFilter) {
+  const clearBtn = document.getElementById('hs-btn-clear-aoi');
+  const statusEl = document.getElementById('hs-aoi-status');
+  if (!aoiFilter) {
+    if (clearBtn) clearBtn.style.display = 'none';
+    if (statusEl) { statusEl.style.display = 'none'; statusEl.textContent = ''; }
+    return;
+  }
+  if (clearBtn) clearBtn.style.display = 'inline-flex';
+  if (statusEl) {
+    statusEl.style.display = 'block';
+    const shapeLabel = aoiFilter.isPolygon ? 'Custom Polygon' : 'AOI Rectangle';
+    statusEl.textContent = `📍 Active ${shapeLabel} (${aoiFilter.widthKm} × ${aoiFilter.heightKm} km) — scanning all rivers inside AOI`;
+  }
+}
+
+/** Clear active custom AOI and restore current sub-basin view */
+function clearCustomAOI() {
+  if (HS.layerGroups.drawItems) HS.layerGroups.drawItems.clearLayers();
+  updateAoiStatusUI(null);
+  loadBasin(HS.currentBasinKey || 'gandaki', HS.currentSubBasinId || 'marsyangdi');
+  showToast('🗑️ Custom AOI cleared. Showing selected sub-basin.', 'info');
+}
+
 /** Upload custom GeoJSON / Boundary */
 function handleBoundaryUpload(e) {
   const file = e.target.files[0];
@@ -354,8 +472,9 @@ function handleBoundaryUpload(e) {
       const layer = L.geoJSON(geojson, {
         style: { color: '#f59e0b', weight: 2, fillOpacity: 0.1 }
       }).addTo(HS.layerGroups.drawItems);
-      HS.map.fitBounds(layer.getBounds());
-      showToast('✅ Boundary loaded successfully!', 'success');
+      HS.map.fitBounds(layer.getBounds(), { padding: [20, 20] });
+      showToast('✅ Boundary loaded — detecting sites inside AOI...', 'success');
+      runAutoDetection();
     } catch(err) {
       showToast('❌ Invalid GeoJSON file format.', 'error');
     }
@@ -363,19 +482,373 @@ function handleBoundaryUpload(e) {
   reader.readAsText(file);
 }
 
+/** Build a standardized candidate site object with hydrology, infra, env, cryo, hazard & MCDA audits */
+function buildCandidateSiteRecord({ siteCode, riverName, riverId, basinObj, pIn, pPh, riverPts, intakeIdx, phIdx, areaAtIntake, sourceTag }) {
+  const elevIn = pIn[2];
+  const elevPh = pPh[2];
+  const grossHead = Math.round(elevIn - elevPh);
+  const netHead = Math.round(grossHead * 0.92);
+  const riverDistKm = HS_ENGINE.spatial.haversineKm(pIn[0], pIn[1], pPh[0], pPh[1]);
+  const tunnelDistKm = parseFloat((riverDistKm * 0.88).toFixed(2));
+  const slope = riverDistKm > 0 ? (grossHead / (riverDistKm * 1000)) * 100 : 0;
+  const shortcutRatio = riverDistKm > 0 ? (tunnelDistKm / riverDistKm).toFixed(2) : '1.00';
+  const specificHead = riverDistKm > 0 ? (grossHead / riverDistKm).toFixed(1) : '0.0';
+
+  const gaugeAudit = HS_ENGINE.hydrology.findNearestGauge(pIn[0], pIn[1], basinObj.name);
+  const hydroEst = HS_ENGINE.hydrology.estimateDischarge(areaAtIntake, gaugeAudit.gauge);
+
+  const qDesign = hydroEst.q85;
+  const kw = 9.81 * qDesign * netHead * 0.85;
+  const mw = parseFloat((kw / 1000).toFixed(2));
+  const annualGWh = parseFloat(((mw * 8760 * 0.65) / 1000).toFixed(2));
+
+  const infra = HS_ENGINE.spatial.analyzeInfrastructure(pIn[0], pIn[1]);
+  const envAudit = HS_ENGINE.spatial.auditEnvironmentalConstraints(pIn[0], pIn[1], basinObj.bounds);
+  const cryoAudit = HS_ENGINE.spatial.auditCryosphere(elevIn, basinObj.glacier_pct || 5.0);
+  const hazardAudit = HS_ENGINE.spatial.auditGeohazards(slope, elevIn);
+
+  let schemeType = 'Low-Head RoR';
+  if (grossHead >= 300) schemeType = 'High-Head RoR';
+  else if (grossHead >= 100) schemeType = 'Medium-Head RoR';
+  else if (slope < 1.0 && areaAtIntake > 5000) schemeType = 'Low-Head / PRoR';
+
+  const mcdaResult = HS_ENGINE.mcda.computeScore({
+    capacity_mw: mw,
+    drainage_area_km2: areaAtIntake,
+    gross_head_m: grossHead,
+    road_dist_km: infra.highway.distance_km,
+    grid_dist_km: infra.substation.distance_km,
+    env_deduction: envAudit.score_deduction,
+    geohazard_score: hazardAudit.geohazard_score
+  }, HS.mcdaWeights);
+
+  return {
+    id: siteCode,
+    river: riverName,
+    riverId: riverId,
+    basin: basinObj.name,
+    drainageSystem: sourceTag ? `${basinObj.name} (${sourceTag})` : basinObj.name,
+    drainageArea: Math.round(areaAtIntake),
+    intake: { lat: pIn[0], lon: pIn[1], elev: elevIn },
+    powerhouse: { lat: pPh[0], lon: pPh[1], elev: elevPh },
+    grossHead: grossHead,
+    netHead: netHead,
+    lengthKm: parseFloat(riverDistKm.toFixed(2)),
+    tunnelKm: tunnelDistKm,
+    slope: parseFloat(slope.toFixed(2)),
+    shortcutRatio: shortcutRatio,
+    specificHead: specificHead,
+    schemeType: schemeType,
+    qDesign: qDesign,
+    capacityMw: mw,
+    capacityKw: Math.round(kw),
+    annualGWh: annualGWh,
+    gaugeAudit: gaugeAudit,
+    hydroEst: hydroEst,
+    infra: infra,
+    envAudit: envAudit,
+    cryoAudit: cryoAudit,
+    hazardAudit: hazardAudit,
+    mcda: mcdaResult,
+    score: mcdaResult.total_score,
+    riverPts: riverPts,
+    intakeIdx: intakeIdx,
+    phIdx: phIdx,
+  };
+}
+
+/** Detect candidate reaches along an ordered array of river points [lat, lon, elev, area] */
+function scanReachPointsForSites({ points, riverName, riverId, basinObj, defaultArea, minHead, minDist, startCounter, sourceTag }) {
+  const found = [];
+  let counter = startCounter;
+  let i = 0;
+
+  while (i < points.length - 1) {
+    // Advance j downstream until reach meets minHead & minDist (handles gentle sub-segments inside tight AOIs)
+    let j = i + 1;
+    while (j < points.length - 1) {
+      const h = points[i][2] - points[j][2];
+      const d = HS_ENGINE.spatial.haversineKm(points[i][0], points[i][1], points[j][0], points[j][1]);
+      if (h >= minHead && d >= minDist) break;
+      j++;
+    }
+
+    const pIn = points[i];
+    const pPh = points[j];
+    const grossHead = pIn[2] - pPh[2];
+    const riverDistKm = HS_ENGINE.spatial.haversineKm(pIn[0], pIn[1], pPh[0], pPh[1]);
+
+    if (grossHead >= minHead && riverDistKm >= minDist) {
+      const siteCode = `HYS-${String(counter).padStart(3, '0')}`;
+      const areaAtIntake = pIn[3] || defaultArea;
+      found.push(buildCandidateSiteRecord({
+        siteCode,
+        riverName,
+        riverId,
+        basinObj,
+        pIn,
+        pPh,
+        riverPts: points,
+        intakeIdx: i,
+        phIdx: j,
+        areaAtIntake,
+        sourceTag
+      }));
+      counter++;
+      i = j;
+    } else {
+      i++;
+    }
+  }
+  return found;
+}
+
+/** Update site count badge, ranking table, and map selection */
+function finalizeDetectionUI() {
+  HS.candidateSites.sort((a, b) => b.score - a.score);
+  HS.candidateSites.forEach((s, idx) => { s.id = `HYS-${String(idx + 1).padStart(3, '0')}`; });
+
+  if (HS.layerGroups.candidateSites) HS.layerGroups.candidateSites.clearLayers();
+  HS.candidateSites.forEach(addSiteMarkerToMap);
+
+  const countBadge = document.getElementById('hs-site-count-badge');
+  if (countBadge) countBadge.textContent = `${HS.candidateSites.length} Preliminary Sites`;
+  renderRankingTable(HS.candidateSites);
+
+  if (HS.candidateSites.length > 0 && !HS.selectedSite) {
+    selectCandidateSite(HS.candidateSites[0]);
+  }
+}
+
+/** Resolve best matching Nepal basin metadata object for a given region or coordinate */
+function resolveBasinMeta(basinKey, lat, lon) {
+  const basins = (typeof HS_DATA !== 'undefined' && HS_DATA.basins) || {};
+  if (basinKey && basins[basinKey]) return basins[basinKey];
+  for (const k in basins) {
+    const b = basins[k].bounds;
+    if (b && lat >= b[0][0] && lat <= b[1][0] && lon >= b[0][1] && lon <= b[1][1]) {
+      return basins[k];
+    }
+  }
+  return basins.gandaki || { name: 'Nepal River Basin', bounds: [[26.3, 80.0], [30.5, 88.2]], glacier_pct: 6.5 };
+}
+
+/**
+ * Live OpenStreetMap (Overpass API) + Copernicus DEM (Open-Meteo Elevation API)
+ * fallback/enrichment for custom AOIs drawn anywhere in Nepal.
+ */
+async function detectFromLiveOsmDem(aoiFilter, threshold, runId, existingReaches) {
+  if (typeof fetch !== 'function') return;
+  const b = aoiFilter.bounds;
+  const dLat = b.north - b.south;
+  const dLon = b.east - b.west;
+  if (dLat > 1.2 || dLon > 1.2) return; // Avoid oversized Overpass queries
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+
+  try {
+    const query = `[out:json][timeout:8];(way["waterway"~"^(river|stream)$"](${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)}););out geom;`;
+    const ovResp = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: 'data=' + encodeURIComponent(query),
+      signal: controller ? controller.signal : undefined
+    });
+    if (timer) clearTimeout(timer);
+    if (!ovResp.ok || runId !== HS.detectRunId) return;
+
+    const ovData = await ovResp.json();
+    const ways = (ovData.elements || []).filter(el => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2);
+    if (ways.length === 0 || runId !== HS.detectRunId) return;
+
+    // Prioritize named rivers, then longest waterways inside AOI; limit to 14 ways / 90 total sample points
+    const scoredWays = ways.map(w => {
+      const pts = w.geometry.map(g => [g.lat, g.lon]);
+      let len = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        len += HS_ENGINE.spatial.haversineKm(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+      }
+      const isRiver = w.tags && w.tags.waterway === 'river';
+      const hasName = Boolean(w.tags && (w.tags.name || w.tags['name:en']));
+      return { w, pts, len, score: len * (isRiver ? 3 : 1) * (hasName ? 1.5 : 1) };
+    }).filter(x => x.len >= 0.4).sort((a, b2) => b2.score - a.score);
+
+    const picked = [];
+    const sampleLats = [];
+    const sampleLons = [];
+    for (const item of scoredWays) {
+      if (picked.length >= 14 || sampleLats.length >= 84) break;
+      const mid = item.pts[Math.floor(item.pts.length / 2)];
+      if (aoiFilter.isPolygon && !HS_ENGINE.spatial.pointInAnyPolygon(mid[0], mid[1], aoiFilter.polygons)) continue;
+
+      // Skip if near an already-detected preloaded river centerline
+      const nearExisting = existingReaches.some(ep => HS_ENGINE.spatial.haversineKm(mid[0], mid[1], ep[0], ep[1]) < 1.2);
+      if (nearExisting) continue;
+
+      // Subsample up to 6 points along this way
+      const count = Math.min(6, item.pts.length);
+      const sampled = [];
+      for (let k = 0; k < count; k++) {
+        const idx = Math.round(k * (item.pts.length - 1) / (count - 1));
+        const pt = item.pts[idx];
+        sampled.push([pt[0], pt[1]]);
+        sampleLats.push(pt[0].toFixed(5));
+        sampleLons.push(pt[1].toFixed(5));
+      }
+      picked.push({ item, sampled, offset: sampleLats.length - count, count });
+    }
+
+    if (picked.length === 0 || runId !== HS.detectRunId) return;
+
+    const elevUrl = `https://api.open-meteo.com/v1/elevation?latitude=${sampleLats.join(',')}&longitude=${sampleLons.join(',')}`;
+    const elResp = await fetch(elevUrl);
+    if (!elResp.ok || runId !== HS.detectRunId) return;
+    const elData = await elResp.json();
+    const elevations = elData.elevation || [];
+    if (elevations.length < sampleLats.length) return;
+
+    let added = 0;
+    picked.forEach(({ item, sampled, offset, count }) => {
+      const isRiver = item.w.tags && item.w.tags.waterway === 'river';
+      const estArea = isRiver ? Math.max(threshold, 120) : Math.max(25, Math.round(item.len * 14));
+      if (estArea < threshold) return;
+
+      let pts = sampled.map((pt, k) => [pt[0], pt[1], Math.round(elevations[offset + k] || 0), estArea]);
+      // Orient downstream (index 0 = highest elevation)
+      if (pts[0][2] < pts[pts.length - 1][2]) pts = pts.reverse();
+      // Enforce monotonic downstream profile for DEM noise smoothing
+      for (let k = 1; k < pts.length; k++) {
+        if (pts[k][2] > pts[k - 1][2]) pts[k][2] = pts[k - 1][2];
+      }
+
+      const clippedReaches = HS_ENGINE.spatial.clipAndDensifyRiverToAOI(pts, aoiFilter, 1.5);
+      const riverName = (item.w.tags && (item.w.tags['name:en'] || item.w.tags.name)) || (isRiver ? 'OSM Mapped River' : 'OSM Mountain Stream');
+
+      clippedReaches.forEach((reachPts, rIdx) => {
+        if (HS.layerGroups.rivers) {
+          L.polyline(reachPts.map(p => [p[0], p[1]]), {
+            color: '#22d3ee',
+            weight: isRiver ? 4 : 2.5,
+            opacity: 0.85
+          }).bindTooltip(`<strong>${riverName}</strong> (OSM + Copernicus DEM)<br>Est. Drainage: ≈${estArea} km²`, { sticky: true })
+            .addTo(HS.layerGroups.rivers);
+        }
+        const basinObj = resolveBasinMeta(null, reachPts[0][0], reachPts[0][1]);
+        const newSites = scanReachPointsForSites({
+          points: reachPts,
+          riverName,
+          riverId: `osm_${item.w.id}_${rIdx}`,
+          basinObj,
+          defaultArea: estArea,
+          minHead: 18,
+          minDist: 0.25,
+          startCounter: HS.candidateSites.length + 1,
+          sourceTag: 'OSM + Copernicus DEM'
+        });
+        HS.candidateSites.push(...newSites);
+        added += newSites.length;
+      });
+    });
+
+    if (runId !== HS.detectRunId) return;
+    if (added > 0) {
+      HS.selectedSite = null;
+      finalizeDetectionUI();
+      showToast(`✅ Detected ${HS.candidateSites.length} candidate sites inside your AOI (including ${added} from OSM + Copernicus DEM)!`, 'success');
+    } else if (HS.candidateSites.length === 0) {
+      showToast('ℹ️ No river drop ≥18m found inside this AOI rectangle (terrain may be too flat or below stream threshold).', 'info');
+    }
+  } catch (err) {
+    if (timer) clearTimeout(timer);
+    if (runId === HS.detectRunId && HS.candidateSites.length === 0) {
+      showToast('ℹ️ No pre-loaded river centerline intersected this AOI (live OSM/DEM lookup unavailable). Try drawing over a main valley or lowering stream threshold.', 'info');
+    }
+  }
+}
+
 /** Run Complete Automated Screening & Candidate Site Identification */
 function runAutoDetection() {
+  const runId = ++HS.detectRunId;
   const basinKey = HS.currentBasinKey || 'gandaki';
   const subBasinId = HS.currentSubBasinId || 'marsyangdi';
-  const basin = (typeof HS_DATA !== 'undefined' && HS_DATA.basins && HS_DATA.basins[basinKey]) 
-             || (typeof HS_DATA !== 'undefined' && HS_DATA.basins && HS_DATA.basins.gandaki) 
-             || { name: 'Nepal River Basin', bounds: [[26.3, 80.0], [30.5, 88.2]], glacier_pct: 8.5 };
+  const defaultBasin = resolveBasinMeta(basinKey, 28.3, 84.3);
 
   const allRegions = (typeof NEPAL_BASIN_REGIONS !== 'undefined' ? NEPAL_BASIN_REGIONS : null)
                   || (typeof window !== 'undefined' && window.NEPAL_BASIN_REGIONS)
                   || (typeof HS_DATA !== 'undefined' && HS_DATA.basin_regions)
                   || {};
 
+  const threshold = parseFloat(document.getElementById('hs-stream-thresh')?.value || '10');
+  if (!HS.map && typeof initHydroSite === 'function') initHydroSite();
+  if (HS.map && !HS.layerGroups.candidateSites) HS.layerGroups.candidateSites = L.layerGroup().addTo(HS.map);
+  if (HS.map && !HS.layerGroups.activeReach) HS.layerGroups.activeReach = L.layerGroup().addTo(HS.map);
+
+  HS.candidateSites = [];
+  HS.selectedSite = null;
+  if (HS.layerGroups.candidateSites) HS.layerGroups.candidateSites.clearLayers();
+  if (HS.layerGroups.activeReach) HS.layerGroups.activeReach.clearLayers();
+
+  const aoiFilter = extractAoiFilter();
+  updateAoiStatusUI(aoiFilter);
+
+  if (aoiFilter) {
+    // Custom AOI Mode: scan ALL Nepal river basins/sub-basins, clip & densify reaches passing through AOI
+    if (HS.layerGroups.rivers) HS.layerGroups.rivers.clearLayers();
+    const seenRiverIds = new Set();
+    const existingReachMidpoints = [];
+
+    Object.keys(allRegions).forEach(rKey => {
+      const reg = allRegions[rKey];
+      if (!reg || !Array.isArray(reg.rivers)) return;
+      const regBasinObj = resolveBasinMeta(reg.basin, 28.3, 84.3);
+
+      reg.rivers.forEach(river => {
+        if (!river || seenRiverIds.has(river.id)) return;
+        seenRiverIds.add(river.id);
+        if (river.area < threshold) return;
+
+        const clippedReaches = HS_ENGINE.spatial.clipAndDensifyRiverToAOI(river.points, aoiFilter, 1.8);
+        clippedReaches.forEach((reachPts, idx) => {
+          existingReachMidpoints.push(reachPts[Math.floor(reachPts.length / 2)]);
+          if (HS.layerGroups.rivers) {
+            L.polyline(reachPts.map(p => [p[0], p[1]]), {
+              color: '#0ea5e9',
+              weight: Math.min(6, Math.max(3, Math.log10(river.area) * 1.5)),
+              opacity: 0.92
+            }).bindTooltip(`<strong>${river.name}</strong> (${reg.name})<br>Drainage: ≈${river.area} km²`, { sticky: true })
+              .addTo(HS.layerGroups.rivers);
+          }
+
+          const sites = scanReachPointsForSites({
+            points: reachPts,
+            riverName: river.name,
+            riverId: `${river.id}_aoi_${idx}`,
+            basinObj: regBasinObj,
+            defaultArea: river.area,
+            minHead: 18,
+            minDist: 0.25,
+            startCounter: HS.candidateSites.length + 1
+          });
+          HS.candidateSites.push(...sites);
+        });
+      });
+    });
+
+    finalizeDetectionUI();
+
+    if (HS.candidateSites.length > 0) {
+      showToast(`✅ Found ${HS.candidateSites.length} candidate site(s) inside AOI! Checking local OSM tributaries...`, 'success');
+    } else {
+      showToast('🔍 Scanning OpenStreetMap waterways & Copernicus DEM inside your AOI...', 'info');
+    }
+
+    // Async enrichment for tributaries / basins outside pre-loaded mainstems
+    detectFromLiveOsmDem(aoiFilter, threshold, runId, existingReachMidpoints);
+    return;
+  }
+
+  // Standard Sub-basin Mode
   let region = allRegions[`${basinKey}_${subBasinId}`];
   if (!region) {
     for (const k in allRegions) {
@@ -392,165 +865,42 @@ function runAutoDetection() {
     return;
   }
 
-  const threshold = parseFloat(document.getElementById('hs-stream-thresh')?.value || '10');
-  if (!HS.map && typeof initHydroSite === 'function') initHydroSite();
-  if (HS.map && !HS.layerGroups.candidateSites) HS.layerGroups.candidateSites = L.layerGroup().addTo(HS.map);
-  if (HS.map && !HS.layerGroups.activeReach) HS.layerGroups.activeReach = L.layerGroup().addTo(HS.map);
-
-  HS.candidateSites = [];
-  if (HS.layerGroups.candidateSites) HS.layerGroups.candidateSites.clearLayers();
-  if (HS.layerGroups.activeReach) HS.layerGroups.activeReach.clearLayers();
-  let siteCounter = 1;
-
-  // Check if custom AOI was drawn
-  let aoiBounds = null;
-  if (HS.layerGroups.drawItems && typeof HS.layerGroups.drawItems.getLayers === 'function') {
-    const dLayers = HS.layerGroups.drawItems.getLayers();
-    if (dLayers.length > 0 && dLayers[0].getBounds) {
-      try {
-        aoiBounds = dLayers[0].getBounds();
-      } catch(e) {}
-    }
-  }
-
   region.rivers.forEach(river => {
     if (river.area < threshold) return;
-
-    for (let i = 0; i < river.points.length - 1; i++) {
-      const pIn = river.points[i];
-      const pPh = river.points[i + 1];
-
-      // If user drew AOI, filter by AOI bounds
-      if (aoiBounds) {
-        const inPt = L.latLng(pIn[0], pIn[1]);
-        const phPt = L.latLng(pPh[0], pPh[1]);
-        if (!aoiBounds.contains(inPt) && !aoiBounds.contains(phPt)) continue;
-      }
-
-      const elevIn = pIn[2];
-      const elevPh = pPh[2];
-      const grossHead = elevIn - elevPh;
-      const netHead = Math.round(grossHead * 0.92);
-
-      const riverDistKm = HS_ENGINE.spatial.haversineKm(pIn[0], pIn[1], pPh[0], pPh[1]);
-      const tunnelDistKm = parseFloat((riverDistKm * 0.88).toFixed(2));
-      const slope = (grossHead / (riverDistKm * 1000)) * 100;
-      const shortcutRatio = (tunnelDistKm / riverDistKm).toFixed(2);
-      const specificHead = (grossHead / riverDistKm).toFixed(1);
-
-      if (grossHead >= 35 && riverDistKm >= 0.35) {
-        const siteCode = `HYS-${String(siteCounter).padStart(3, '0')}`;
-        const areaAtIntake = pIn[3] || river.area;
-
-        // 1. Hydrology transfer from nearest DHM gauge
-        const gaugeAudit = HS_ENGINE.hydrology.findNearestGauge(pIn[0], pIn[1], basin.name);
-        const hydroEst = HS_ENGINE.hydrology.estimateDischarge(areaAtIntake, gaugeAudit.gauge);
-
-        // 2. Power and Annual Energy calculation (using Q85 as standard preliminary design flow)
-        const qDesign = hydroEst.q85;
-        const kw = 9.81 * qDesign * netHead * 0.85;
-        const mw = parseFloat((kw / 1000).toFixed(2));
-        const annualGWh = parseFloat(((mw * 8760 * 0.65) / 1000).toFixed(2));
-
-        // 3. Infrastructure distance analysis
-        const infra = HS_ENGINE.spatial.analyzeInfrastructure(pIn[0], pIn[1]);
-
-        // 4. Environmental constraints audit
-        const envAudit = HS_ENGINE.spatial.auditEnvironmentalConstraints(pIn[0], pIn[1], basin.bounds);
-
-        // 5. Cryosphere & glacier audit
-        const cryoAudit = HS_ENGINE.spatial.auditCryosphere(elevIn, basin.glacier_pct);
-
-        // 6. Geohazard screening
-        const hazardAudit = HS_ENGINE.spatial.auditGeohazards(slope, elevIn);
-
-        // 7. Scheme classification
-        let schemeType = 'Run-of-River (RoR)';
-        if (grossHead >= 300) schemeType = 'High-Head RoR';
-        else if (grossHead >= 100) schemeType = 'Medium-Head RoR';
-        else if (slope < 1.0 && areaAtIntake > 5000) schemeType = 'Low-Head / PRoR';
-        else schemeType = 'Low-Head RoR';
-
-        // 8. MCDA Multi-Criteria Score Calculation
-        const mcdaResult = HS_ENGINE.mcda.computeScore({
-          capacity_mw: mw,
-          drainage_area_km2: areaAtIntake,
-          gross_head_m: grossHead,
-          road_dist_km: infra.highway.distance_km,
-          grid_dist_km: infra.substation.distance_km,
-          env_deduction: envAudit.score_deduction,
-          geohazard_score: hazardAudit.geohazard_score
-        }, HS.mcdaWeights);
-
-        const site = {
-          id: siteCode,
-          river: river.name,
-          riverId: river.id,
-          basin: basin.name,
-          drainageSystem: basin.name,
-          drainageArea: areaAtIntake,
-          intake: { lat: pIn[0], lon: pIn[1], elev: elevIn },
-          powerhouse: { lat: pPh[0], lon: pPh[1], elev: elevPh },
-          grossHead: grossHead,
-          netHead: netHead,
-          lengthKm: parseFloat(riverDistKm.toFixed(2)),
-          tunnelKm: tunnelDistKm,
-          slope: parseFloat(slope.toFixed(2)),
-          shortcutRatio: shortcutRatio,
-          specificHead: specificHead,
-          schemeType: schemeType,
-          qDesign: qDesign,
-          capacityMw: mw,
-          capacityKw: Math.round(kw),
-          annualGWh: annualGWh,
-          gaugeAudit: gaugeAudit,
-          hydroEst: hydroEst,
-          infra: infra,
-          envAudit: envAudit,
-          cryoAudit: cryoAudit,
-          hazardAudit: hazardAudit,
-          mcda: mcdaResult,
-          score: mcdaResult.total_score,
-          riverPts: river.points,
-          intakeIdx: i,
-          phIdx: i + 1,
-        };
-
-        HS.candidateSites.push(site);
-        addSiteMarkerToMap(site);
-        siteCounter++;
-      }
-    }
+    const sites = scanReachPointsForSites({
+      points: river.points,
+      riverName: river.name,
+      riverId: river.id,
+      basinObj: defaultBasin,
+      defaultArea: river.area,
+      minHead: 35,
+      minDist: 0.35,
+      startCounter: HS.candidateSites.length + 1
+    });
+    HS.candidateSites.push(...sites);
   });
 
-  HS.candidateSites.sort((a, b) => b.score - a.score);
-  const countBadge = document.getElementById('hs-site-count-badge');
-  if (countBadge) countBadge.textContent = `${HS.candidateSites.length} Preliminary Sites`;
-  renderRankingTable(HS.candidateSites);
+  finalizeDetectionUI();
 
   if (HS.candidateSites.length > 0) {
-    selectCandidateSite(HS.candidateSites[0]);
     showToast(`✅ ${HS.candidateSites.length} Candidate Sites Detected with Hydrology, Infrastructure & Environmental Audits!`, 'success');
   } else {
-    showToast('ℹ️ No candidate sites met the criteria. Try lowering the stream threshold or clearing custom AOI.', 'info');
+    showToast('ℹ️ No candidate sites met the criteria. Try lowering the stream threshold.', 'info');
   }
 }
 
-
-/** Snap a dragged point to the closest coordinate along the actual river path */
+/** Snap a dragged point smoothly to the closest coordinate along the actual river polyline */
 function snapToRiver(lat, lon, riverPoints) {
-  let closest = riverPoints[0];
-  let minD = Infinity;
-
-  riverPoints.forEach(p => {
-    const d = HS_ENGINE.spatial.haversineKm(lat, lon, p[0], p[1]);
-    if (d < minD) {
-      minD = d;
-      closest = p;
-    }
-  });
-
-  return { lat: closest[0], lon: closest[1], elev: closest[2] };
+  if (!riverPoints || riverPoints.length === 0) return { lat, lon, elev: 0 };
+  if (riverPoints.length === 1 || !HS_ENGINE.spatial.nearestPointOnSegment) {
+    return { lat: riverPoints[0][0], lon: riverPoints[0][1], elev: riverPoints[0][2] };
+  }
+  let best = { lat: riverPoints[0][0], lon: riverPoints[0][1], elev: riverPoints[0][2], distKm: Infinity };
+  for (let i = 0; i < riverPoints.length - 1; i++) {
+    const proj = HS_ENGINE.spatial.nearestPointOnSegment(lat, lon, riverPoints[i], riverPoints[i + 1]);
+    if (proj.distKm < best.distKm) best = proj;
+  }
+  return { lat: best.lat, lon: best.lon, elev: best.elev };
 }
 
 /** Add Interactive Marker for Candidate Site ON STREAM CHANNEL */
@@ -1396,6 +1746,7 @@ window.exportReconFactsheet = exportReconFactsheet;
 window.exportSitesGeoJSON = exportSitesGeoJSON;
 window.exportSitesCSV = exportSitesCSV;
 window.runAutoDetection = runAutoDetection;
+window.clearCustomAOI = clearCustomAOI;
 window.initHydroSite = initHydroSite;
 window.downloadProfileChart = downloadProfileChart;
 

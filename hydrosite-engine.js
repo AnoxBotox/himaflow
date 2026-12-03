@@ -134,6 +134,133 @@ const HS_ENGINE = {
       return R * c;
     },
 
+    /** Ray-casting point-in-polygon check for ring of [lat, lon] pairs */
+    pointInPolygon: (lat, lon, ring) => {
+      if (!ring || ring.length < 3) return false;
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const yi = ring[i][0], xi = ring[i][1];
+        const yj = ring[j][0], xj = ring[j][1];
+        const intersect = ((yi > lat) !== (yj > lat)) &&
+          (lon < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    },
+
+    pointInAnyPolygon: (lat, lon, polygons) => {
+      if (!polygons || polygons.length === 0) return true;
+      return polygons.some(ring => HS_ENGINE.spatial.pointInPolygon(lat, lon, ring));
+    },
+
+    /** Liang-Barsky parametric clipping of [p1, p2] against {south, west, north, east}. Returns [t0, t1] or null. */
+    clipSegmentToBounds: (p1, p2, bounds) => {
+      let t0 = 0, t1 = 1;
+      const dLat = p2[0] - p1[0];
+      const dLon = p2[1] - p1[1];
+      const checks = [
+        [-dLat, p1[0] - bounds.south],
+        [ dLat, bounds.north - p1[0]],
+        [-dLon, p1[1] - bounds.west],
+        [ dLon, bounds.east - p1[1]]
+      ];
+      for (const [p, q] of checks) {
+        if (Math.abs(p) < 1e-12) {
+          if (q < 0) return null;
+        } else {
+          const r = q / p;
+          if (p < 0) {
+            if (r > t1) return null;
+            if (r > t0) t0 = r;
+          } else {
+            if (r < t0) return null;
+            if (r < t1) t1 = r;
+          }
+        }
+      }
+      return t0 <= t1 ? [t0, t1] : null;
+    },
+
+    /**
+     * Extract contiguous clipped & densified river reaches inside an AOI filter.
+     * Interpolates elevation and drainage area smoothly along segments crossing the AOI.
+     */
+    clipAndDensifyRiverToAOI: (points, aoiFilter, stepKm = 1.8) => {
+      if (!points || points.length < 2 || !aoiFilter || !aoiFilter.bounds) return [];
+      const reaches = [];
+      let current = [];
+
+      const interpPt = (a, b, t) => [
+        parseFloat((a[0] + (b[0] - a[0]) * t).toFixed(5)),
+        parseFloat((a[1] + (b[1] - a[1]) * t).toFixed(5)),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+        Math.round((a[3] || 0) + ((b[3] || 0) - (a[3] || 0)) * t)
+      ];
+
+      const inAoi = (pt) => {
+        const b = aoiFilter.bounds;
+        if (pt[0] < b.south - 1e-6 || pt[0] > b.north + 1e-6 || pt[1] < b.west - 1e-6 || pt[1] > b.east + 1e-6) {
+          return false;
+        }
+        return !aoiFilter.isPolygon || HS_ENGINE.spatial.pointInAnyPolygon(pt[0], pt[1], aoiFilter.polygons);
+      };
+
+      const pushPt = (pt) => {
+        const last = current[current.length - 1];
+        if (!last || HS_ENGINE.spatial.haversineKm(last[0], last[1], pt[0], pt[1]) > 0.05) {
+          current.push(pt);
+        }
+      };
+
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const clipped = HS_ENGINE.spatial.clipSegmentToBounds(p1, p2, aoiFilter.bounds);
+        if (!clipped) {
+          if (current.length >= 2) reaches.push(current);
+          current = [];
+          continue;
+        }
+
+        const [t0, t1] = clipped;
+        const startPt = interpPt(p1, p2, t0);
+        const endPt = interpPt(p1, p2, t1);
+        const segKm = HS_ENGINE.spatial.haversineKm(startPt[0], startPt[1], endPt[0], endPt[1]);
+        const steps = Math.max(2, Math.ceil(segKm / stepKm));
+
+        for (let s = 0; s <= steps; s++) {
+          const t = t0 + (t1 - t0) * (s / steps);
+          const pt = interpPt(p1, p2, t);
+          if (inAoi(pt)) {
+            pushPt(pt);
+          } else {
+            if (current.length >= 2) reaches.push(current);
+            current = [];
+          }
+        }
+        if (t1 < 0.999 && current.length >= 2) {
+          reaches.push(current);
+          current = [];
+        }
+      }
+      if (current.length >= 2) reaches.push(current);
+      return reaches;
+    },
+
+    /** Project [lat, lon] onto closest point along polyline segment [pA, pB] with interpolated elev */
+    nearestPointOnSegment: (lat, lon, pA, pB) => {
+      const dx = pB[1] - pA[1];
+      const dy = pB[0] - pA[0];
+      const lenSq = dx * dx + dy * dy;
+      let t = lenSq > 1e-12 ? ((lon - pA[1]) * dx + (lat - pA[0]) * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const pLat = pA[0] + t * dy;
+      const pLon = pA[1] + t * dx;
+      const pElev = Math.round(pA[2] + t * (pB[2] - pA[2]));
+      const distKm = HS_ENGINE.spatial.haversineKm(lat, lon, pLat, pLon);
+      return { lat: parseFloat(pLat.toFixed(5)), lon: parseFloat(pLon.toFixed(5)), elev: pElev, distKm };
+    },
+
     /** Calculate infrastructure distance metrics for a site */
     analyzeInfrastructure: (lat, lon) => {
       // 1. Distance to nearest Substation
