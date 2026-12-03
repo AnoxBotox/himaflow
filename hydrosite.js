@@ -372,18 +372,67 @@ function resolveBasinRegion(basinKey, subBasinId) {
   return allRegions['gandaki_marsyangdi'] || null;
 }
 
-/** Build standardized EPSG:4326 areaGeometry for a preloaded sub-basin */
+/** Build standardized EPSG:4326 areaGeometry for a preloaded sub-basin (computes fallback bounds/polygon from rivers if absent) */
 function buildBasinAreaGeometry(basinKey, subBasinId) {
   const region = resolveBasinRegion(basinKey, subBasinId);
   const basin = (typeof HS_DATA !== 'undefined' && HS_DATA.basins && HS_DATA.basins[basinKey]) || {};
-  if (!region || !region.polygon || !region.bounds) return null;
-  const [[south, west], [north, east]] = region.bounds;
+  if (!region) {
+    if (basin && Array.isArray(basin.bounds)) {
+      const [[s, w], [n, e]] = basin.bounds;
+      return {
+        type: 'basin',
+        label: basin.name || basinKey,
+        crs: 'EPSG:4326',
+        bounds: { south: s, west: w, north: n, east: e },
+        polygons: [[[s, w], [n, w], [n, e], [s, e]]],
+        isPolygon: true
+      };
+    }
+    return null;
+  }
+
+  let polygon = region.polygon;
+  let boundsArr = region.bounds;
+
+  if ((!polygon || !boundsArr) && Array.isArray(region.rivers) && region.rivers.length > 0) {
+    let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+    region.rivers.forEach(r => (r.points || []).forEach(p => {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLon) minLon = p[1];
+      if (p[1] > maxLon) maxLon = p[1];
+    }));
+    if (isFinite(minLat) && isFinite(maxLat) && isFinite(minLon) && isFinite(maxLon)) {
+      const pad = 0.015;
+      if (!polygon) {
+        polygon = [
+          [minLat - pad, minLon - pad],
+          [maxLat + pad, minLon - pad],
+          [maxLat + pad, maxLon + pad],
+          [minLat - pad, maxLon + pad]
+        ];
+      }
+      if (!boundsArr) {
+        boundsArr = [[minLat - pad, minLon - pad], [maxLat + pad, maxLon + pad]];
+      }
+    }
+  }
+
+  if (!boundsArr && basin && Array.isArray(basin.bounds)) {
+    boundsArr = basin.bounds;
+  }
+  if (!boundsArr) return null;
+
+  const [[south, west], [north, east]] = boundsArr;
+  if (!polygon) {
+    polygon = [[south, west], [north, west], [north, east], [south, east]];
+  }
   return {
     type: 'basin',
     label: `${region.name || subBasinId} (${basin.name || basinKey})`,
     crs: 'EPSG:4326',
     bounds: { south, west, north, east },
-    polygons: [region.polygon],
+    polygons: [polygon],
     isPolygon: true
   };
 }
