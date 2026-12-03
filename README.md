@@ -13,9 +13,14 @@
 
 ## 📸 Screenshots
 
-> _Placeholder — add screenshots of the Monthly Flow, Flood Flow Comparison, Indicative Flow Duration, and HydroSite GIS Map views under `docs/screenshots/`._
+### 1. Monthly Flow Analysis
+![Monthly Flow Analysis](docs/screenshots/1.jpg)
 
----
+### 2. Flood Comparison
+![Flood Comparison](docs/screenshots/2.jpg)
+
+### 3. Hydrological Site Map
+![Hydrological Site Map](docs/screenshots/3.jpg)
 
 ## 🔬 Hydrological & Reconnaissance Methods
 
