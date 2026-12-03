@@ -1,29 +1,31 @@
 ﻿{
-  "name": "hydest-nepal-hydrosite",
-  "version": "2.5.0",
-  "description": "Professional Nepal Hydrology Calculator (WECS 1990 / DHM 2004) & HydroSite Preliminary Hydropower GIS Reconnaissance System",
+  "name": "himaflow",
+  "version": "3.0.0",
+  "description": "HimaFlow — Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal",
   "main": "index.html",
   "scripts": {
     "start": "npx serve . -l 3000",
-    "test": "node -c app.js && node -c hydrosite-data.js && node -c hydrosite-engine.js && node -c hydrosite.js"
+    "test": "node tests/himaflow.test.js"
   },
   "keywords": [
+    "himaflow",
     "nepal",
     "hydrology",
     "hydropower",
     "hydest",
-    "wecs",
+    "flood-frequency",
     "dhm",
     "gis",
     "leaflet",
-    "site-reconnaissance",
-    "mcda",
-    "renewable-energy"
+    "mcda"
   ],
-  "author": "HYDEST / WECS Nepal Contributors",
+  "author": "Avishek Acharya <Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal>",
   "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/username/hydest-nepal-hydrosite.git"
+    "url": "https://github.com/<username>/himaflow.git"
   }
 }

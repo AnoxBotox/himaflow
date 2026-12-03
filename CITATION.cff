@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "HimaFlow"
+subtitle: "Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal"
+version: "3.0.0"
+date-released: "2026"
+type: software
+authors:
+  - family-names: "Acharya"
+    given-names: "Avishek"
+    affiliation: "Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal"
+license: "MIT"
+repository-code: "https://github.com/<username>/himaflow"
+keywords:
+  - nepal
+  - hydrology
+  - hydropower
+  - hydest
+  - flood-frequency
+  - himalaya
+  - gis

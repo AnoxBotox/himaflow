@@ -449,6 +449,14 @@ const NEPAL_BASIN_REGIONS = {
     id: 'tamakoshi',
     name: 'Tamakoshi Sub-basin',
     basin: 'koshi',
+    polygon: [
+      [27.47, 86.03],
+      [28.01, 86.03],
+      [28.01, 86.40],
+      [27.70, 86.40],
+      [27.55, 86.26],
+      [27.47, 86.10]
+    ],
     rivers: [
       {
         id: 'tamakoshi_main',
@@ -817,6 +825,38 @@ NEPAL_BASIN_REGIONS['bagmati_upper_bagmati'] = NEPAL_BASIN_REGIONS['bagmati_midd
 NEPAL_BASIN_REGIONS['bagmati_middle_bagmati']= NEPAL_BASIN_REGIONS['bagmati_middle'];
 NEPAL_BASIN_REGIONS['west_rapti_jhimruk']    = NEPAL_BASIN_REGIONS['west_rapti_mari'];
 
+// Compute default polygon & bounds for every sub-basin region if not explicitly defined
+Object.keys(NEPAL_BASIN_REGIONS).forEach(key => {
+  const reg = NEPAL_BASIN_REGIONS[key];
+  if (!reg || !Array.isArray(reg.rivers) || reg.rivers.length === 0) return;
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  reg.rivers.forEach(r => (r.points || []).forEach(p => {
+    if (p[0] < minLat) minLat = p[0];
+    if (p[0] > maxLat) maxLat = p[0];
+    if (p[1] < minLon) minLon = p[1];
+    if (p[1] > maxLon) maxLon = p[1];
+  }));
+  const pad = 0.015;
+  if (!reg.polygon) {
+    reg.polygon = [
+      [minLat - pad, minLon - pad],
+      [maxLat + pad, minLon - pad],
+      [maxLat + pad, maxLon + pad],
+      [minLat - pad, maxLon + pad]
+    ];
+  }
+  if (!reg.bounds) {
+    let s = Infinity, n = -Infinity, w = Infinity, e = -Infinity;
+    reg.polygon.forEach(pt => {
+      if (pt[0] < s) s = pt[0];
+      if (pt[0] > n) n = pt[0];
+      if (pt[1] < w) w = pt[1];
+      if (pt[1] > e) e = pt[1];
+    });
+    reg.bounds = [[s, w], [n, e]];
+  }
+});
+
 // Attach to data object and browser global window
 HS_DATA.basin_regions = NEPAL_BASIN_REGIONS;
 if (typeof window !== 'undefined') {
@@ -825,5 +865,5 @@ if (typeof window !== 'undefined') {
 }
 
 console.log('🗺️ HS_DATA loaded: 6 Basins, 24 Sub-basins, 17 DHM Gauges, 12 Protected Areas, 15 Hydropower Projects.');
-console.log('🌊 NEPAL_BASIN_REGIONS loaded: 14 sub-basins with high-precision river centerlines & profiles.');
+console.log('🌊 NEPAL_BASIN_REGIONS loaded: 16 sub-basins with high-precision river centerlines & profiles.');
 

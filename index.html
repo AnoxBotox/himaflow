@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WECS Nepal — HYDEST & HydroSite Hydropower Tool</title>
-    <meta name="description" content="Professional HYDEST calculator and HydroSite preliminary hydropower site mapping tool for river basins across Nepal.">
+    <title>HimaFlow — Hydrological Estimation &amp; Hydropower Site Reconnaissance Tool for Nepal</title>
+    <meta name="description" content="HimaFlow: Hydrological Estimation &amp; Hydropower Site Reconnaissance Tool for Nepal (v3.0).">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -36,7 +36,7 @@
     <!-- HEADER -->
     <header class="header" role="banner">
         <div class="header-inner container">
-            <a class="logo" href="#" aria-label="WECS Hydrology Tool Home">
+            <a class="logo" href="#" aria-label="HimaFlow Home">
                 <div class="logo-mark" aria-hidden="true">
                     <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M24 4C14 16 8 23 8 30C8 38 15.2 44 24 44C32.8 44 40 38 40 30C40 23 34 16 24 4Z" fill="url(#wg1)"/>
@@ -51,8 +51,8 @@
                     </svg>
                 </div>
                 <div class="logo-text">
-                    <span class="logo-title">WECS Nepal</span>
-                    <span class="logo-sub">HYDEST &amp; HydroSite</span>
+                    <span class="logo-title">HimaFlow</span>
+                    <span class="logo-sub">Nepal Hydrology &amp; HydroSite</span>
                 </div>
             </a>
 
@@ -78,6 +78,10 @@
                     <svg viewBox="0 0 20 20" fill="currentColor"><path d="M9 4.804A7.968 7.968 0 005.5 4c-1.255 0-2.443.29-3.5.804v10A7.969 7.969 0 015.5 14c1.669 0 3.218.51 4.5 1.385A7.962 7.962 0 0114.5 14c1.255 0 2.443.29 3.5.804v-10A7.968 7.968 0 0014.5 4c-1.255 0-2.443.29-3.5.804V12a1 1 0 11-2 0V4.804z"/></svg>
                     <span>Reference</span>
                 </button>
+                <button class="tab-btn" data-tab="about" id="nav-about" aria-selected="false">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/></svg>
+                    <span>About &amp; Credits</span>
+                </button>
             </nav>
 
             <div class="header-actions">
@@ -93,6 +97,9 @@
                 </button>
             </div>
         </div>
+        <div class="container" style="padding-top:2px; padding-bottom:6px; font-size:0.72rem; color:var(--txt-dim); border-top:1px solid rgba(14,165,233,0.08);">
+            Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.
+        </div>
     </header>
 
     <main class="main" role="main">
@@ -101,9 +108,9 @@
             <!-- Hero Banner -->
             <div class="hero-banner">
                 <div class="hero-text">
-                    <div class="hero-eyebrow">Water &amp; Energy Commission Secretariat · DHM Nepal</div>
-                    <h1 class="hero-title">Hydrological Design<br>Study Tool <span class="hero-accent">HYDEST &amp; HydroSite</span></h1>
-                    <p class="hero-desc">Estimate mean monthly flows, flood discharges, and <strong>conduct standard preliminary hydropower site reconnaissance</strong> across river basins in Nepal using verified basin data and topographic DEM analysis.</p>
+                    <div class="hero-eyebrow">Independent Engineering Research Software · Nepal Basins</div>
+                    <h1 class="hero-title"><span class="hero-accent">HimaFlow</span></h1>
+                    <p class="hero-desc"><strong>Hydrological Estimation &amp; Hydropower Site Reconnaissance Tool for Nepal.</strong> Estimate ungauged monthly flows (HYDEST WECS/DHM 1990), peak floods across three regional methods, and preliminary hydropower site reconnaissance.</p>
                 </div>
                 <div class="hero-preset-box">
                     <label class="preset-label" for="preset-select">
@@ -113,7 +120,8 @@
                     <select id="preset-select" class="preset-select" aria-label="Select a Nepal River Basin preset">
                         <option value="">— Select a River Basin —</option>
                         <optgroup label="Gandaki Basin">
-                            <option value="marsyangdi">Marsyangdi River (Bimalnagar / Damauli — 4,100 km²)</option>
+                            <option value="marsyangdi">Marsyangdi River (Bimalnagar — 4,100 km²)</option>
+                            <option value="marsyangdi_damauli">Marsyangdi / Madi Confluence (Damauli — 4,100 km²)</option>
                             <option value="seti">Seti River (Pokhara — 1,350 km²)</option>
                             <option value="kaligandaki">Kali Gandaki (Ramdi — 12,120 km²)</option>
                             <option value="budhi">Budhi Gandaki (Benighat — 5,005 km²)</option>
@@ -130,6 +138,7 @@
                             <option value="chameliya">Chameliya Khola (Gokuleshwor — 1,150 km²)</option>
                         </optgroup>
                     </select>
+                    <div class="preset-note">Preloaded basin values are approximate; verify against DHM station data.</div>
                 </div>
             </div>
 
@@ -213,7 +222,7 @@
                             <div class="stat-tile peak">
                                 <div class="stat-icon-wrap">🌊</div>
                                 <div class="stat-info">
-                                    <div class="stat-lbl">Peak Month</div>
+                                    <div class="stat-lbl">Peak monthly mean flow</div>
                                     <div class="stat-val" id="st-max">—</div>
                                     <div class="stat-unit">m³/s</div>
                                 </div>
@@ -221,7 +230,7 @@
                             <div class="stat-tile low">
                                 <div class="stat-icon-wrap">💧</div>
                                 <div class="stat-info">
-                                    <div class="stat-lbl">Dry Season Min</div>
+                                    <div class="stat-lbl">Lowest monthly mean flow</div>
                                     <div class="stat-val" id="st-min">—</div>
                                     <div class="stat-unit">m³/s</div>
                                 </div>
@@ -290,8 +299,8 @@
                         <!-- Design Flows Card -->
                         <div class="card">
                              <div class="card-head">
-                                 <h3 class="card-title">Design Flow Benchmarks</h3>
-                                 <span class="badge" style="background:rgba(139,92,246,0.18);color:#a78bfa;font-size:0.7rem;">FDC Percentiles</span>
+                                 <h3 class="card-title">Flow duration (indicative, from monthly means)</h3>
+                                 <span class="badge" style="background:rgba(139,92,246,0.18);color:#a78bfa;font-size:0.7rem;">Monthly Mean Percentiles</span>
                              </div>
                              <div id="design-flow-grid" class="df-grid"></div>
                         </div>
@@ -304,6 +313,7 @@
                              </div>
                              <p style="font-size:0.78rem;color:var(--txt-dim);margin:0 0 12px;">Effect of ±10% change in Mean Monsoon Precipitation on monthly flows (m³/s).</p>
                              <div id="sens-grid" class="sens-grid"></div>
+                             <p style="font-size:0.75rem;color:var(--txt-sky);margin:10px 0 0;">Jan–May do not change because those months have no MMP term (A₃ = 0).</p>
                         </div>
                     </div>
                 </div>
@@ -315,26 +325,56 @@
                     <aside class="input-panel card sticky-panel">
                         <div class="card-head">
                             <h2 class="card-title">Flood Flow Parameters</h2>
-                            <span class="badge badge-danger">DHM 2004</span>
+                            <span class="badge badge-danger">3 Regional Methods</span>
                         </div>
                         <div class="form-field">
-                            <label class="field-label" for="area-3000">Basin Area below 3000m (A<sub>3000</sub>)</label>
+                            <label class="field-label" for="flood-method">Estimation Method</label>
+                            <select id="flood-method" class="preset-select" onchange="toggleFloodMethodUI()">
+                                <option value="hydest1990" selected>HYDEST (WECS/DHM 1990)</option>
+                                <option value="modified2004">Modified HYDEST (DHM 2004) — updated, generally higher than 1990</option>
+                                <option value="dickens">Modified Dickens (Roorkee) — Cross-check (Indian Himalayan data)</option>
+                                <option value="compare">Compare all 3 methods</option>
+                            </select>
+                            <div class="field-hint" id="flood-method-note" style="color:var(--txt-dim);"></div>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label" for="flood-total-area">Total Basin Area (A)</label>
                             <div class="field-row">
-                                <input type="number" id="area-3000" class="field-input mono" placeholder="e.g., 350" min="0" step="0.01">
+                                <input type="number" id="flood-total-area" class="field-input mono" placeholder="e.g., 609" min="0" step="0.01">
                                 <span class="unit-tag">km²</span>
                             </div>
                         </div>
                         <div class="form-field">
-                            <label class="field-label">Return Periods</label>
-                            <div class="check-grid">
-                                <label class="check-item"><input type="checkbox" name="rp" value="2" checked> <span>Q₂</span></label>
-                                <label class="check-item"><input type="checkbox" name="rp" value="5" checked> <span>Q₅</span></label>
-                                <label class="check-item"><input type="checkbox" name="rp" value="10" checked> <span>Q₁₀</span></label>
-                                <label class="check-item"><input type="checkbox" name="rp" value="25" checked> <span>Q₂₅</span></label>
-                                <label class="check-item"><input type="checkbox" name="rp" value="50" checked> <span>Q₅₀</span></label>
-                                <label class="check-item"><input type="checkbox" name="rp" value="100" checked> <span>Q₁₀₀</span></label>
+                            <label class="field-label" for="area-3000">Area below 3000m (A<sub>3000</sub>)</label>
+                            <div class="field-row">
+                                <input type="number" id="area-3000" class="field-input mono" placeholder="e.g., 609" min="0" step="0.01">
+                                <span class="unit-tag">km²</span>
                             </div>
                         </div>
+                        <div class="form-field">
+                            <label class="field-label" for="flood-snow-area">
+                                Permanent Snow Area above 5000m (a)
+                                <span class="optional">(Dickens only, default 0)</span>
+                            </label>
+                            <div class="field-row">
+                                <input type="number" id="flood-snow-area" class="field-input mono" value="0" min="0" step="0.01">
+                                <span class="unit-tag">km²</span>
+                            </div>
+                        </div>
+                        <div class="form-field">
+                            <label class="field-label">Return Periods (T)</label>
+                            <div class="check-grid">
+                                <label class="check-item"><input type="checkbox" name="rp" value="2" checked> <span>Q₂ (2 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="5" checked> <span>Q₅ (5 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="10" checked> <span>Q₁₀ (10 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="20" checked> <span>Q₂₀ (20 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="50" checked> <span>Q₅₀ (50 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="100" checked> <span>Q₁₀₀ (100 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="200" checked> <span>Q₂₀₀ (200 yr)</span></label>
+                                <label class="check-item"><input type="checkbox" name="rp" value="500" checked> <span>Q₅₀₀ (500 yr)</span></label>
+                            </div>
+                        </div>
+                        <div id="flood-validity-box" class="validity-box" role="alert" style="display:none"></div>
                         <div class="form-actions">
                             <button class="btn btn-primary btn-full" onclick="runFlood()">Calculate Flood Flows</button>
                             <button class="btn btn-ghost" onclick="clearFlood()">Clear</button>
@@ -342,12 +382,24 @@
                     </aside>
                     <div id="flood-results" class="results-col" style="display:none">
                         <div class="card">
-                            <div class="card-head"><h3 class="card-title">Peak Flood Discharges</h3></div>
-                            <div class="table-scroll"><table class="data-table" id="flood-table"><tbody id="flood-tbody"></tbody></table></div>
+                            <div class="card-head">
+                                <h3 class="card-title">Peak Flood Discharges</h3>
+                                <div class="btn-group">
+                                    <button class="btn btn-sm btn-outline" onclick="exportFloodCsv()">CSV</button>
+                                    <button class="btn btn-sm btn-outline" onclick="exportFloodExcel()">Excel</button>
+                                </div>
+                            </div>
+                            <div class="table-scroll">
+                                <table class="data-table" id="flood-table">
+                                    <thead id="flood-thead"></thead>
+                                    <tbody id="flood-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div id="flood-meta-box" class="formula-box" style="margin-top:14px; font-size:0.78rem; line-height:1.6;"></div>
                         </div>
                         <div class="card">
                             <div class="card-head">
-                                <h3 class="card-title">Flood Frequency Curve</h3>
+                                <h3 class="card-title">Flood Frequency Curve (Q vs T)</h3>
                                 <button class="btn btn-sm btn-outline" onclick="downloadFloodChart()" title="Download Flood Frequency Curve as high-resolution PNG image">📷 Download Chart (PNG)</button>
                             </div>
                             <div class="chart-wrap"><canvas id="chart-flood"></canvas></div>
@@ -367,15 +419,15 @@
             <section id="tab-fdc" class="tab-content" role="tabpanel" aria-labelledby="nav-fdc">
                 <div id="fdc-empty" class="empty-state">
                     <div class="empty-gfx">📈</div>
-                    <h2>Run HYDEST Calculator First</h2>
-                    <p>The Flow Duration Curve and hydropower estimate are auto-generated from your HYDEST results.</p>
+                    <h2>Run HYDEST Monthly Flow Calculator First</h2>
+                    <p>Indicative flow duration values (from monthly means) and capacity estimates are auto-generated from your monthly flow results.</p>
                     <button class="btn btn-primary" onclick="switchTab('hydest')">Go to Monthly Flow Calculator</button>
                 </div>
                 <div id="fdc-content" style="display:none">
                     <div class="fdc-grid">
                         <div class="card fdc-main-card">
                             <div class="card-head">
-                                <h2 class="card-title">Flow Duration Curve</h2>
+                                <h2 class="card-title">Flow duration (indicative, from monthly means)</h2>
                                 <div class="btn-group">
                                     <button class="btn btn-sm btn-outline" onclick="downloadFDCChart()" title="Download high-res FDC chart as PNG image">
                                         <svg viewBox="0 0 20 20" fill="currentColor" style="width:14px;height:14px;"><path fill-rule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clip-rule="evenodd"/></svg>
@@ -395,7 +447,7 @@
                         </div>
                         <div class="fdc-sidebar">
                             <div class="card">
-                                <h3 class="card-title" style="margin-bottom:16px">Key Flow Exceedance Statistics</h3>
+                                <h3 class="card-title" style="margin-bottom:16px">Indicative Monthly Flow Statistics</h3>
                                 <div class="fdc-stat-list" id="fdc-stat-list"></div>
                             </div>
                             <div class="card">
@@ -461,8 +513,8 @@
                         <div class="card-head">
                             <div>
                                 <h2 class="card-title" style="display:flex;align-items:center;gap:8px;">
-                                    <span>HYDEST HydroSite</span>
-                                    <span class="badge badge-success">Reconnaissance v2.5</span>
+                                    <span>HimaFlow HydroSite</span>
+                                    <span class="badge badge-success">Reconnaissance v3.0</span>
                                 </h2>
                                 <p class="card-desc" style="margin-bottom:0;">Preliminary Hydropower Site Mapping for Nepal</p>
                             </div>
@@ -881,7 +933,7 @@
             <!-- TAB 5: REFERENCE -->
             <section id="tab-reference" class="tab-content" role="tabpanel" aria-labelledby="nav-reference">
                 <div class="ref-grid">
-                    <div class="card ref-wide">
+                    <div class="card">
                         <div class="card-head">
                             <h2 class="card-title">HYDEST Monthly Coefficients &amp; Hydrological Reference</h2>
                             <span class="badge badge-primary">WECS/DHM 1990</span>
@@ -892,19 +944,7 @@
                                 <tbody id="coeff-tbody"></tbody>
                             </table>
                         </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-head">
-                            <h2 class="card-title">DHM 2004 Flood Regression Coefficients</h2>
-                            <span class="badge badge-danger">Q_T = k × A₃₀₀₀ᵇ</span>
-                        </div>
-                        <div class="table-scroll">
-                            <table class="data-table ref-table" id="dhm-table">
-                                <thead><tr><th>Return Period</th><th>k</th><th>b</th><th>Exceedance</th></tr></thead>
-                                <tbody id="dhm-tbody"></tbody>
-                            </table>
-                        </div>
+                        <p style="font-size:0.78rem; color:var(--txt-sky); margin:12px 0 0;">WECS/DHM (1990); coefficients as tabulated in Subedi et al. (2022), Table 4.</p>
                     </div>
 
                     <div class="card">
@@ -960,17 +1000,55 @@
                 </div>
             </section>
 
+            <!-- TAB 6: ABOUT & CREDITS -->
+            <section id="tab-about" class="tab-content" role="tabpanel" aria-labelledby="nav-about">
+                <div class="ref-grid">
+                    <div class="card">
+                        <div class="card-head">
+                            <h2 class="card-title">About HimaFlow</h2>
+                            <span class="badge badge-primary">Version 3.0 (2026)</span>
+                        </div>
+                        <p style="font-size:0.88rem; line-height:1.7; margin-bottom:12px;">
+                            <strong>HimaFlow</strong> — <em>Hydrological Estimation &amp; Hydropower Site Reconnaissance Tool for Nepal</em>.
+                        </p>
+                        <div style="font-size:0.84rem; line-height:1.8;">
+                            <div><strong>Developer:</strong> Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.</div>
+                            <div><strong>Version:</strong> 3.0 (2026)</div>
+                            <div><strong>Methods Credited:</strong> WECS/DHM (1990); Sharma &amp; Adhikari / DHM (2004); Modified Dickens (Irrigation Research Institute, Roorkee).</div>
+                            <div><strong>Validation Reference:</strong> Subedi et al. (2022), <em>The Geographic Base</em> 9, <code>doi:10.3126/tgb.v9i1.55425</code>.</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <h2 class="card-title">Citation &amp; Disclaimer</h2>
+                            <span class="badge badge-warn">Academic / Desk-Study</span>
+                        </div>
+                        <div class="formula-box" style="margin-top:0;">
+                            <div class="formula-title">How to Cite</div>
+                            <div style="font-size:0.83rem; color:var(--txt-head); line-height:1.6;">
+                                Acharya, A. (2026). HimaFlow: Hydrological estimation and hydropower site reconnaissance tool for Nepal (v3.0) [Software].
+                            </div>
+                        </div>
+                        <div class="validity-box validity-warn" style="margin-top:16px; margin-bottom:0;">
+                            <strong>Disclaimer:</strong> Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </div>
     </main>
 
     <footer class="footer" role="contentinfo">
         <div class="container footer-inner">
             <div class="footer-brand">
-                <span class="footer-name">WECS Nepal HYDEST &amp; HydroSite</span>
-                <span class="footer-disc">Based on WECS/DHM (1990) &amp; DEM terrain analysis. For preliminary desk-study planning purposes only.</span>
+                <span class="footer-name">HimaFlow — Hydrological Estimation &amp; Hydropower Site Reconnaissance Tool for Nepal</span>
+                <span class="footer-disc">Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.</span>
+                <span class="footer-disc" style="color:var(--amber);">Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.</span>
             </div>
             <div class="footer-meta">
-                <span class="footer-ver">v2.1</span>
+                <span class="footer-ver">v3.0 (2026)</span>
                 <span class="footer-sep">·</span>
                 <span class="footer-copy">Nepal Hydrology &amp; Hydropower</span>
             </div>

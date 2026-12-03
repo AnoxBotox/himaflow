@@ -223,14 +223,21 @@ const HS_ENGINE = {
         }
 
         const [t0, t1] = clipped;
+        // Preserve exact original vertices when the entire segment lies inside the AOI
+        if (t0 === 0 && t1 === 1 && inAoi(p1) && inAoi(p2)) {
+          pushPt(p1);
+          pushPt(p2);
+          continue;
+        }
+
         const startPt = interpPt(p1, p2, t0);
         const endPt = interpPt(p1, p2, t1);
         const segKm = HS_ENGINE.spatial.haversineKm(startPt[0], startPt[1], endPt[0], endPt[1]);
-        const steps = Math.max(2, Math.ceil(segKm / stepKm));
+        const steps = aoiFilter.isPolygon ? Math.max(4, Math.ceil(segKm / stepKm)) : 1;
 
         for (let s = 0; s <= steps; s++) {
           const t = t0 + (t1 - t0) * (s / steps);
-          const pt = interpPt(p1, p2, t);
+          const pt = t === 0 ? p1 : t === 1 ? p2 : interpPt(p1, p2, t);
           if (inAoi(pt)) {
             pushPt(pt);
           } else {

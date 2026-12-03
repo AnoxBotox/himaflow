@@ -1,9 +1,10 @@
 /**
  * ====================================================================
- * WECS Nepal HYDEST Tool — Application Logic
- * Based on: WECS/DHM (1990) "Methodologies for Estimating Hydrological
- * Characteristics of Ungauged Locations in Nepal"
- * DHM (2004) Modified HYDEST for flood estimation.
+ * HimaFlow — Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal
+ * Methods: WECS/DHM (1990) HYDEST, Sharma & Adhikari / DHM (2004) Modified HYDEST,
+ * and Modified Dickens (IRI Roorkee).
+ * Developed by Avishek Acharya, Institute of Engineering (IOE),
+ * Purwanchal Campus, Tribhuvan University, Nepal.
  * ====================================================================
  */
 
@@ -13,14 +14,21 @@
    CONSTANTS & EMPIRICAL DATA
    ==================================================================== */
 
+const APP_NAME       = 'HimaFlow';
+const APP_VERSION    = '3.0';
+const APP_SUBTITLE   = 'Hydrological Estimation & Hydropower Site Reconnaissance Tool for Nepal';
+const APP_CREDITS    = 'Developed by Avishek Acharya, Institute of Engineering (IOE), Purwanchal Campus, Tribhuvan University, Nepal.';
+const APP_DISCLAIMER = 'Independent tool, not an official WECS/DHM product. Preliminary desk-study use only; not for final design.';
+const FLOOD_SOURCE_LINE = 'WECS/DHM (1990); Sharma & Adhikari / DHM (2004). Validated against Subedi et al. (2022), The Geographic Base 9, doi:10.3126/tgb.v9i1.55425.';
+
 const MONTH_NAMES  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTH_SHORT  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAYS_PER_MON = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
- * WECS/DHM 1990 HYDEST Monthly Regression Coefficients
+ * WECS/DHM 1990 HYDEST Monthly Regression Coefficients (DO NOT ALTER)
  * Formula: Q = C × A^A1 × (A5000 + 1)^A2 × MMP^A3
- * Source: WECS/DHM (1990)
+ * Source: WECS/DHM (1990); Subedi et al. (2022), Table 4.
  */
 const HYDEST_COEFF = [
   { month: 'January',   C: 0.0142, A1: 0.0000, A2: 0.9777, A3: 0.0000 },
@@ -38,34 +46,37 @@ const HYDEST_COEFF = [
 ];
 
 /**
- * DHM 2004 Flood Estimation Coefficients
- * Formula: Q_T = k × A3000^b
- * Source: DHM (2004)
+ * Flood Frequency Factors S for log-normal interpolation (WECS/DHM 1990 & Modified HYDEST DHM 2004)
+ * Uses exact 2.326 standard normal variate for T = 100 yr.
  */
-const DHM2004_COEFF = [
-  { period: 2,   k: 1.877, b: 0.878, use: 'Diversion weirs, low-risk structures' },
-  { period: 5,   k: 2.997, b: 0.891, use: 'Minor bridges, check dams' },
-  { period: 10,  k: 3.950, b: 0.899, use: 'Major culverts, small dams' },
-  { period: 25,  k: 5.381, b: 0.907, use: 'Spillway design (small dams)' },
-  { period: 50,  k: 6.848, b: 0.912, use: 'Major bridges, medium dams' },
-  { period: 100, k: 8.550, b: 0.916, use: 'Large dams, critical infrastructure' },
-];
+const FLOOD_RETURN_PERIODS = [2, 5, 10, 20, 50, 100, 200, 500];
+const FLOOD_S_VALUES = {
+  2:   0,
+  5:   0.842,
+  10:  1.282,
+  20:  1.645,
+  50:  2.054,
+  100: 2.326,
+  200: 2.576,
+  500: 2.787,
+};
 
 /**
- * Nepal River Basin Presets (approximate values for demonstration)
+ * Nepal River Basin Presets (approximate values; verify against DHM station data)
  */
 const PRESETS = {
-  marsyangdi: { name: 'Marsyangdi River (Bimalnagar/Damauli)', area: 4100,  a5000: 3800, mmp: 1750, a3000: 3000 },
-  seti:       { name: 'Seti Gandaki (Pokhara)',             area: 1350,  a5000:  950, mmp: 2650, a3000:  850 },
-  kaligandaki:{ name: 'Kali Gandaki (Ramdi)',               area: 12120, a5000: 7200, mmp: 1200, a3000: 6000 },
-  budhi:      { name: 'Budhi Gandaki River (Benighat)',     area: 5005,  a5000: 2800, mmp: 1500, a3000: 2200 },
-  tamakoshi:  { name: 'Tamakoshi River (Busti/Charikot)',   area: 1650,  a5000: 1200, mmp: 1700, a3000: 1000 },
-  sunkoshi:   { name: 'Sun Koshi (Khurkot)',                area: 18400, a5000:14500, mmp: 1400, a3000:12000 },
-  arun:       { name: 'Arun River (Simle)',                 area: 25700, a5000: 4200, mmp: 1400, a3000: 3500 },
-  dudh:       { name: 'Dudh Koshi (Rabuwa Bazar)',          area: 3712,  a5000: 2400, mmp: 1850, a3000: 2100 },
-  trishuli:   { name: 'Trishuli River (Betrawati)',         area: 3211,  a5000: 2450, mmp: 1650, a3000: 2100 },
-  bheri:      { name: 'Bheri River (Samaijibagar)',         area: 12290, a5000: 4500, mmp: 1400, a3000: 3800 },
-  chameliya:  { name: 'Chameliya Khola (Gokuleshwor)',      area: 1150,  a5000:  850, mmp: 1350, a3000:  750 },
+  marsyangdi:         { name: 'Marsyangdi River (Bimalnagar)',             area: 4100,  a5000: 3800, mmp: 1750, a3000: 3000 },
+  marsyangdi_damauli: { name: 'Marsyangdi / Madi Confluence (Damauli)',    area: 4100,  a5000: 3800, mmp: 1750, a3000: 3000 },
+  seti:               { name: 'Seti Gandaki (Pokhara)',                    area: 1350,  a5000:  950, mmp: 2650, a3000:  850 },
+  kaligandaki:        { name: 'Kali Gandaki (Ramdi)',                      area: 12120, a5000: 7200, mmp: 1200, a3000: 6000 },
+  budhi:              { name: 'Budhi Gandaki River (Benighat)',            area: 5005,  a5000: 2800, mmp: 1500, a3000: 2200 },
+  tamakoshi:          { name: 'Tamakoshi River (Busti/Charikot)',          area: 1650,  a5000: 1200, mmp: 1700, a3000: 1000 },
+  sunkoshi:           { name: 'Sun Koshi (Khurkot)',                       area: 18400, a5000:14500, mmp: 1400, a3000:12000 },
+  arun:               { name: 'Arun River (Simle)',                        area: 25700, a5000: 4200, mmp: 1400, a3000: 3500 },
+  dudh:               { name: 'Dudh Koshi (Rabuwa Bazar)',                 area: 3712,  a5000: 2400, mmp: 1850, a3000: 2100 },
+  trishuli:           { name: 'Trishuli River (Betrawati)',                area: 3211,  a5000: 2450, mmp: 1650, a3000: 2100 },
+  bheri:              { name: 'Bheri River (Samaijibagar)',                area: 12290, a5000: 4500, mmp: 1400, a3000: 3800 },
+  chameliya:          { name: 'Chameliya Khola (Gokuleshwor)',             area: 1150,  a5000:  850, mmp: 1350, a3000:  750 },
 };
 
 /** Season classification by month index (0=Jan) */
@@ -89,7 +100,7 @@ const SEASON_CSS = {
 
 let state = {
   hydestResults:  null,  // { results[], flows[], stats{}, inputs{} }
-  floodResults:   null,  // { results[] }
+  floodResults:   null,  // { mode, periods, inputs, series }
   charts: {},            // { hydest, flood, fdc }
 };
 
@@ -112,16 +123,54 @@ function calcHYDEST(totalArea, area5000, mmp) {
 }
 
 /**
- * Calculate DHM 2004 flood flows for given area below 3000m.
- * Q_T = k × A3000^b
+ * Method 1: HYDEST (WECS/DHM 1990) Flood Estimation
+ * Q2 = 1.8767 * (A3000 + 1)^0.8783
+ * Q100 = 14.63 * (A3000 + 1)^0.7342
+ * sigma = ln(Q100 / Q2) / 2.326
+ * QT = exp(ln(Q2) + S * sigma)
  */
-function calcFloodDHM2004(area3000) {
-  return DHM2004_COEFF.map(({ period, k, b, use }) => ({
-    period,
-    Q: k * Math.pow(area3000, b),
-    exceedance: (1 / period * 100).toFixed(1) + '%',
-    use,
-  }));
+function calcFloodHYDEST1990(area3000, periods = FLOOD_RETURN_PERIODS) {
+  const q2   = 1.8767 * Math.pow(area3000 + 1, 0.8783);
+  const q100 = 14.63  * Math.pow(area3000 + 1, 0.7342);
+  const sigma = Math.log(q100 / q2) / 2.326;
+  return periods.map(T => {
+    const S = FLOOD_S_VALUES[T];
+    const Q = Math.exp(Math.log(q2) + S * sigma);
+    return { period: T, Q, q2, q100, sigma, S, exceedance: (100 / T).toFixed(2) + '%' };
+  });
+}
+
+/**
+ * Method 2: Modified HYDEST (DHM 2004) Flood Estimation (no "+1")
+ * Q2 = 2.29 * A3000^0.86
+ * Q100 = 20.7 * A3000^0.72
+ * sigma = ln(Q100 / Q2) / 2.326
+ * QT = exp(ln(Q2) + S * sigma)
+ */
+function calcFloodModified2004(area3000, periods = FLOOD_RETURN_PERIODS) {
+  const q2   = 2.29 * Math.pow(area3000, 0.86);
+  const q100 = 20.7 * Math.pow(area3000, 0.72);
+  const sigma = Math.log(q100 / q2) / 2.326;
+  return periods.map(T => {
+    const S = FLOOD_S_VALUES[T];
+    const Q = Math.exp(Math.log(q2) + S * sigma);
+    return { period: T, Q, q2, q100, sigma, S, exceedance: (100 / T).toFixed(2) + '%' };
+  });
+}
+
+/**
+ * Method 3: Modified Dickens (Irrigation Research Institute, Roorkee)
+ * p = 100 * (a + 6) / (a + A)
+ * CT = 2.342 * log10(0.6 * T) * log10(1185 / p) + 4
+ * QT = CT * A^0.75
+ */
+function calcFloodDickens(area, snowArea = 0, periods = FLOOD_RETURN_PERIODS) {
+  const p = 100 * (snowArea + 6) / (snowArea + area);
+  return periods.map(T => {
+    const CT = 2.342 * Math.log10(0.6 * T) * Math.log10(1185 / p) + 4;
+    const Q  = CT * Math.pow(area, 0.75);
+    return { period: T, Q, p, CT, exceedance: (100 / T).toFixed(2) + '%' };
+  });
 }
 
 /**
@@ -223,14 +272,15 @@ function chartDefaults() {
 
 function validateHYDEST(area, area5k, mmp) {
   const errs = [], warns = [];
-  if (isNaN(area)  || area  <= 0) errs.push('Total basin area is required and must be > 0.');
-  if (isNaN(area5k) || area5k < 0) errs.push('Area below 5000m is required and must be ≥ 0.');
-  if (isNaN(mmp)  || mmp   <= 0) errs.push('Mean Monsoon Precipitation is required and must be > 0.');
+  if (isNaN(area)   || area   <= 0) errs.push('Total basin area (A) is required and must be > 0.');
+  if (isNaN(area5k) || area5k <= 0) errs.push('Area below 5000m (A₅₀₀₀) is required and must be > 0.');
+  if (isNaN(mmp)    || mmp    <= 0) errs.push('Mean Monsoon Precipitation (MMP) is required and must be > 0.');
   if (!errs.length) {
-    if (area5k > area) errs.push('Area below 5000m cannot exceed total basin area.');
+    if (area5k > area) errs.push('Area below 5000m (A₅₀₀₀) cannot exceed total basin area (A).');
     if (area < 100) warns.push('⚠️ Basin area < 100 km² — HYDEST accuracy may be reduced. Consider the MIP method for small catchments.');
-    if (mmp < 300)  warns.push('⚠️ Very low MMP value. Typical Nepal range: 300–3500 mm. Please verify.');
-    if (mmp > 4000) warns.push('⚠️ Unusually high MMP. Verify against DHM isohyetal maps.');
+    if (mmp < 100 || mmp > 3500) {
+      warns.push('⚠️ MMP is outside typical Nepal zone ranges (100–3500 mm: Trans-Himalayan 100–400 mm up to Pokhara 2500–3500 mm). Please verify.');
+    }
   }
   return { errs, warns };
 }
@@ -455,103 +505,321 @@ function renderSensitivity(area, area5k, mmp, baseFlows) {
 function renderDesignFlows({ q50, q75, q85, q90, q95, meanQ }) {
   const grid = el('design-flow-grid');
   if (!grid) return;
-  const flows = [
-    { label: 'Qₘₑₐₙ', sub: 'Mean annual flow',    val: meanQ, color: '#8b5cf6', use: 'Resource assessment' },
-    { label: 'Q₅₀',   sub: 'Median flow (50% exc)', val: q50,   color: '#0ea5e9', use: 'Water availability' },
-    { label: 'Q₇₅',   sub: 'Low flow (75% exc)',    val: q75,   color: '#06b6d4', use: 'Dry season planning' },
-    { label: 'Q₈₅',   sub: 'Design flow (85% exc)', val: q85,   color: '#10b981', use: 'Run-of-river hydro' },
-    { label: 'Q₉₀',   sub: 'Env. flow (90% exc)',   val: q90,   color: '#f59e0b', use: 'Environmental flow' },
-    { label: 'Q₉₅',   sub: 'Drought flow (95% exc)',val: q95,   color: '#ef4444', use: 'Water supply min.' },
+  const percentiles = [
+    { label: 'Q₅₀',   sub: 'Median flow (50% exceedance)', val: q50,   color: '#0ea5e9', use: '50% exceedance' },
+    { label: 'Q₇₅',   sub: 'Low flow (75% exceedance)',    val: q75,   color: '#06b6d4', use: '75% exceedance' },
+    { label: 'Q₈₅',   sub: '85% exceedance threshold',     val: q85,   color: '#10b981', use: '85% exceedance' },
+    { label: 'Q₉₀',   sub: 'Env. flow (90% exceedance)',   val: q90,   color: '#f59e0b', use: '90% exceedance' },
+    { label: 'Q₉₅',   sub: 'Drought flow (95% exceedance)',val: q95,   color: '#ef4444', use: '95% exceedance' },
   ];
-  grid.innerHTML = flows.map(f => `
+  grid.innerHTML = percentiles.map(f => `
     <div class="df-tile">
       <div class="df-label" style="color:${f.color}">${f.label}</div>
       <div class="df-sublabel">${f.use}</div>
       <div class="df-value" style="color:${f.color}">${fmt(f.val, 3)}</div>
       <div class="df-unit">m³/s &nbsp;|&nbsp; ${f.sub}</div>
-    </div>`).join('');
+    </div>`).join('') + `
+    <div class="df-tile" style="border-color:rgba(139,92,246,0.35);">
+      <div class="df-label" style="color:#8b5cf6">Qₘₑₐₙ</div>
+      <div class="df-sublabel">Annual mean (non-percentile)</div>
+      <div class="df-value" style="color:#8b5cf6">${fmt(meanQ, 3)}</div>
+      <div class="df-unit">m³/s &nbsp;|&nbsp; Arithmetic mean of 12 months</div>
+    </div>`;
 }
 
 /* ====================================================================
-   FLOOD FLOW (DHM 2004)
+   FLOOD FLOW — 3 SELECTABLE METHODS & COMPARE VIEW
    ==================================================================== */
 
+const FLOOD_METHOD_META = {
+  hydest1990: {
+    name: 'HYDEST (WECS/DHM 1990)',
+    tag: 'WECS/DHM 1990',
+    formula: 'Q₂ = 1.8767 × (A₃₀₀₀ + 1)^0.8783; Q₁₀₀ = 14.63 × (A₃₀₀₀ + 1)^0.7342; σ = ln(Q₁₀₀/Q₂)/2.326; Q_T = exp(ln(Q₂) + S·σ)',
+    note: 'Ungauged Nepal regional method (WECS/DHM 1990).'
+  },
+  modified2004: {
+    name: 'Modified HYDEST (DHM 2004)',
+    tag: 'DHM 2004 — updated, generally higher than 1990',
+    formula: 'Q₂ = 2.29 × A₃₀₀₀^0.86; Q₁₀₀ = 20.7 × A₃₀₀₀^0.72 (no "+1"); σ = ln(Q₁₀₀/Q₂)/2.326; Q_T = exp(ln(Q₂) + S·σ)',
+    note: 'Updated, generally higher than 1990 (Sharma & Adhikari / DHM 2004).'
+  },
+  dickens: {
+    name: 'Modified Dickens (Roorkee)',
+    tag: 'Cross-check — IRI Roorkee',
+    formula: 'p = 100×(a+6)/(a+A); C_T = 2.342×log₁₀(0.6·T)×log₁₀(1185/p)+4; Q_T = C_T × A^0.75',
+    note: 'Cross-check. Indian Himalayan data, not Nepal-specific. Can over-predict.'
+  }
+};
+
+function toggleFloodMethodUI() {
+  const method = el('flood-method')?.value || 'hydest1990';
+  const noteEl = el('flood-method-note');
+  if (noteEl) {
+    if (method === 'hydest1990') noteEl.textContent = 'Default Nepal regional method for ungauged catchments below 3000 m.';
+    else if (method === 'modified2004') noteEl.textContent = 'Updated, generally higher than 1990 (Sharma & Adhikari / DHM 2004).';
+    else if (method === 'dickens') noteEl.textContent = 'Cross-check. Indian Himalayan data, not Nepal-specific. Can over-predict.';
+    else noteEl.textContent = 'Side-by-side comparison of HYDEST (1990), Modified HYDEST (2004), and Modified Dickens (Roorkee).';
+  }
+}
+
+function validateFloodInputs({ area, area3000, snowArea, method }) {
+  const errs = [], warns = [];
+  if (isNaN(area) || area <= 0) errs.push('Total basin area (A) is required and must be > 0.');
+  if (isNaN(area3000) || area3000 <= 0) errs.push('Area below 3000m (A₃₀₀₀) is required and must be > 0.');
+  if (isNaN(snowArea) || snowArea < 0) errs.push('Permanent snow area above 5000m (a) must be ≥ 0.');
+  if (!errs.length) {
+    if (area3000 > area) errs.push('Area below 3000m (A₃₀₀₀) cannot exceed total basin area (A).');
+    if (snowArea > area) errs.push('Permanent snow area (a) cannot exceed total basin area (A).');
+    if (method !== 'dickens') {
+      warns.push('⚠️ Regional HYDEST (1990) and Modified HYDEST (2004) methods are for ungauged Nepal basins and are not valid for snow-dominated or gauged basins.');
+    }
+    if ((method === 'dickens' || method === 'compare') && snowArea === 0) {
+      warns.push('ℹ️ Snow area assumed 0 for Modified Dickens (a = 0 km²).');
+    }
+  }
+  return { errs, warns };
+}
+
+function showFloodValidity(errs, warns) {
+  const box = el('flood-validity-box');
+  if (!box) return;
+  if (errs.length) {
+    box.className = 'validity-box validity-err';
+    box.innerHTML = errs.map(e => `❌ ${e}`).join('<br>');
+    box.style.display = 'block';
+  } else if (warns.length) {
+    box.className = 'validity-box validity-warn';
+    box.innerHTML = warns.map(w => w).join('<br>');
+    box.style.display = 'block';
+  } else {
+    box.style.display = 'none';
+  }
+}
+
 function runFlood() {
-  const area3000 = parseFloat(el('area-3000').value);
-  if (isNaN(area3000) || area3000 <= 0) {
-    showToast('❌ Enter a valid basin area below 3000m.', 'error');
+  const area     = parseFloat(el('flood-total-area')?.value);
+  const area3000 = parseFloat(el('area-3000')?.value);
+  const rawSnow  = el('flood-snow-area')?.value;
+  const snowArea = (rawSnow === '' || rawSnow === undefined || rawSnow === null) ? 0 : parseFloat(rawSnow);
+  const method   = el('flood-method')?.value || 'hydest1990';
+
+  const { errs, warns } = validateFloodInputs({ area, area3000, snowArea, method });
+  showFloodValidity(errs, warns);
+
+  if (errs.length) {
+    if (el('flood-results')) el('flood-results').style.display = 'none';
+    state.floodResults = null;
+    if (state.charts.flood) { state.charts.flood.destroy(); state.charts.flood = null; }
+    showToast('❌ ' + errs[0], 'error');
     return;
   }
 
-  const selected = [...document.querySelectorAll('input[name="rp"]:checked')]
-    .map(cb => parseInt(cb.value));
-  if (!selected.length) { showToast('⚠️ Select at least one return period.', 'error'); return; }
+  const periods = [...document.querySelectorAll('input[name="rp"]:checked')]
+    .map(cb => parseInt(cb.value, 10))
+    .filter(p => FLOOD_S_VALUES[p] !== undefined)
+    .sort((a, b) => a - b);
 
-  const allResults = calcFloodDHM2004(area3000);
-  const results = allResults.filter(r => selected.includes(r.period));
-  state.floodResults = { results, area3000 };
+  if (!periods.length) {
+    showToast('⚠️ Select at least one return period.', 'error');
+    return;
+  }
 
-  renderFloodTable(results);
-  renderFloodChart(results);
-  renderFloodRatios(results);
+  const res1990    = calcFloodHYDEST1990(area3000, periods);
+  const res2004    = calcFloodModified2004(area3000, periods);
+  const resDickens = calcFloodDickens(area, snowArea, periods);
 
+  const inputs = { area, area3000, snowArea };
+  if (method === 'compare') {
+    const compareRows = periods.map((T, idx) => {
+      const q1 = res1990[idx].Q;
+      const q2 = res2004[idx].Q;
+      const q3 = resDickens[idx].Q;
+      const sorted = [q1, q2, q3].slice().sort((x, y) => x - y);
+      const median = sorted[1];
+      const minQ = sorted[0];
+      const maxQ = sorted[2];
+      const flags = {
+        hydest1990:   Math.abs(q1 - median) / median > 0.5,
+        modified2004: Math.abs(q2 - median) / median > 0.5,
+        dickens:      Math.abs(q3 - median) / median > 0.5,
+      };
+      return {
+        period: T,
+        exceedance: (100 / T).toFixed(2) + '%',
+        hydest1990: q1,
+        modified2004: q2,
+        dickens: q3,
+        median,
+        minQ,
+        maxQ,
+        flags
+      };
+    });
+    state.floodResults = { mode: 'compare', method, periods, inputs, compareRows, series: { hydest1990: res1990, modified2004: res2004, dickens: resDickens } };
+    renderFloodCompareTable(compareRows);
+    renderFloodChart(state.floodResults);
+    renderFloodRatios(res1990);
+  } else {
+    const active = method === 'hydest1990' ? res1990 : method === 'modified2004' ? res2004 : resDickens;
+    state.floodResults = { mode: 'single', method, periods, inputs, results: active };
+    renderFloodSingleTable(active, method);
+    renderFloodChart(state.floodResults);
+    renderFloodRatios(active);
+  }
+
+  renderFloodMetaBox(state.floodResults);
   el('flood-results').style.display = 'block';
   showToast('✅ Flood flows calculated!', 'success');
   setTimeout(() => el('flood-results').scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
 }
 
 function clearFlood() {
-  el('area-3000').value = '';
-  el('flood-results').style.display = 'none';
+  ['flood-total-area', 'area-3000'].forEach(id => { const e = el(id); if (e) e.value = ''; });
+  if (el('flood-snow-area')) el('flood-snow-area').value = '0';
+  if (el('flood-validity-box')) el('flood-validity-box').style.display = 'none';
+  if (el('flood-results')) el('flood-results').style.display = 'none';
   state.floodResults = null;
   if (state.charts.flood) { state.charts.flood.destroy(); state.charts.flood = null; }
 }
 
-function renderFloodTable(results) {
+function renderFloodSingleTable(results, methodKey) {
+  const meta = FLOOD_METHOD_META[methodKey];
+  el('flood-thead').innerHTML = `<tr>
+    <th>Return Period (T)</th>
+    <th>Exceedance</th>
+    <th>${meta.name} (m³/s)</th>
+  </tr>`;
   el('flood-tbody').innerHTML = results.map(r => `<tr>
     <td class="text-cell" style="font-weight:700; color:var(--coral)">Q<sub>${r.period}</sub> &nbsp;—&nbsp; ${r.period}-year</td>
     <td>${r.exceedance}</td>
     <td style="font-size:1.05em; font-weight:800; color:var(--sky)">${r.Q.toFixed(1)}</td>
-    <td class="text-cell" style="font-size:0.77em; color:var(--txt-dim)">${r.use}</td>
   </tr>`).join('');
 }
 
-function renderFloodChart(results) {
+function renderFloodCompareTable(compareRows) {
+  el('flood-thead').innerHTML = `<tr>
+    <th>Return Period</th>
+    <th>HYDEST 1990 (m³/s)</th>
+    <th>Modified HYDEST 2004 (m³/s)</th>
+    <th>Modified Dickens (m³/s)</th>
+    <th>Min–Max Range (m³/s)</th>
+  </tr>`;
+  const fmtCell = (val, flagged) => flagged
+    ? `<span style="font-weight:800; color:#fbbf24;">${val.toFixed(1)}</span> <span class="badge badge-warn" title="Differs >50% from median of the 3 methods" style="font-size:0.62rem;">⚠️ &gt;50%</span>`
+    : `<span style="font-weight:700;">${val.toFixed(1)}</span>`;
+
+  el('flood-tbody').innerHTML = compareRows.map(r => `<tr>
+    <td class="text-cell" style="font-weight:700; color:var(--coral)">Q<sub>${r.period}</sub> (${r.period} yr)</td>
+    <td>${fmtCell(r.hydest1990, r.flags.hydest1990)}</td>
+    <td>${fmtCell(r.modified2004, r.flags.modified2004)}</td>
+    <td>${fmtCell(r.dickens, r.flags.dickens)}</td>
+    <td style="color:var(--sky-light); font-weight:600;">${r.minQ.toFixed(1)} – ${r.maxQ.toFixed(1)}</td>
+  </tr>`).join('');
+}
+
+function renderFloodMetaBox(floodState) {
+  const box = el('flood-meta-box');
+  if (!box || !floodState) return;
+  const { area, area3000, snowArea } = floodState.inputs;
+  const snowText = snowArea === 0 ? 'a = 0 km² (snow area assumed 0)' : `a = ${snowArea} km²`;
+
+  if (floodState.mode === 'compare') {
+    box.innerHTML = `
+      <div><strong>Methods Compared:</strong> HYDEST (WECS/DHM 1990), Modified HYDEST (DHM 2004 — updated, generally higher than 1990), and Modified Dickens (IRI Roorkee — Indian Himalayan cross-check)</div>
+      <div style="margin-top:4px;"><strong>Inputs Used:</strong> A = ${area} km², A₃₀₀₀ = ${area3000} km², ${snowText} &nbsp;|&nbsp; <strong>Units:</strong> m³/s</div>
+      <div style="margin-top:4px;"><strong>Formulas:</strong> HYDEST 1990: Q₂=1.8767(A₃₀₀₀+1)^0.8783, Q₁₀₀=14.63(A₃₀₀₀+1)^0.7342 · Modified 2004: Q₂=2.29·A₃₀₀₀^0.86, Q₁₀₀=20.7·A₃₀₀₀^0.72 · Dickens: Q_T = [2.342·log₁₀(0.6T)·log₁₀(1185/p)+4]·A^0.75</div>
+      <div style="margin-top:4px; color:var(--txt-sky);"><strong>Source:</strong> ${FLOOD_SOURCE_LINE}</div>
+      <div style="margin-top:4px; color:var(--amber);"><strong>Disclaimer:</strong> ${APP_DISCLAIMER}</div>
+    `;
+  } else {
+    const meta = FLOOD_METHOD_META[floodState.method];
+    const inputsStr = floodState.method === 'dickens'
+      ? `A = ${area} km², ${snowText}`
+      : `A = ${area} km², A₃₀₀₀ = ${area3000} km²`;
+    box.innerHTML = `
+      <div><strong>Method:</strong> ${meta.name} <span style="color:var(--txt-dim);">(${meta.note})</span></div>
+      <div style="margin-top:4px;"><strong>Formula:</strong> <code>${meta.formula}</code></div>
+      <div style="margin-top:4px;"><strong>Inputs Used:</strong> ${inputsStr} &nbsp;|&nbsp; <strong>Units:</strong> m³/s</div>
+      <div style="margin-top:4px; color:var(--txt-sky);"><strong>Source:</strong> ${FLOOD_SOURCE_LINE}</div>
+      <div style="margin-top:4px; color:var(--amber);"><strong>Disclaimer:</strong> ${APP_DISCLAIMER}</div>
+    `;
+  }
+}
+
+function renderFloodChart(floodState) {
   const ctx = el('chart-flood').getContext('2d');
   if (state.charts.flood) state.charts.flood.destroy();
   const C = chartDefaults();
 
-  const grad = ctx.createLinearGradient(0, 0, 0, 280);
-  grad.addColorStop(0, 'rgba(239,68,68,0.55)');
-  grad.addColorStop(1, 'rgba(239,68,68,0.05)');
+  const labels = floodState.periods.map(T => `Q${T} (${T}y)`);
+  let datasets;
+  let chartType = 'line';
+
+  if (floodState.mode === 'compare') {
+    datasets = [
+      {
+        label: 'HYDEST (WECS/DHM 1990)',
+        data: floodState.compareRows.map(r => r.hydest1990),
+        borderColor: '#0ea5e9',
+        backgroundColor: 'rgba(14,165,233,0.15)',
+        borderWidth: 2.5,
+        pointRadius: 5,
+        tension: 0.25,
+      },
+      {
+        label: 'Modified HYDEST (DHM 2004)',
+        data: floodState.compareRows.map(r => r.modified2004),
+        borderColor: '#ef4444',
+        backgroundColor: 'rgba(239,68,68,0.15)',
+        borderWidth: 2.5,
+        pointRadius: 5,
+        tension: 0.25,
+      },
+      {
+        label: 'Modified Dickens (Roorkee)',
+        data: floodState.compareRows.map(r => r.dickens),
+        borderColor: '#f59e0b',
+        backgroundColor: 'rgba(245,158,11,0.15)',
+        borderWidth: 2.5,
+        borderDash: [6, 4],
+        pointRadius: 5,
+        tension: 0.25,
+      }
+    ];
+  } else {
+    chartType = 'bar';
+    const grad = ctx.createLinearGradient(0, 0, 0, 280);
+    grad.addColorStop(0, 'rgba(239,68,68,0.55)');
+    grad.addColorStop(1, 'rgba(239,68,68,0.05)');
+    const meta = FLOOD_METHOD_META[floodState.method];
+    datasets = [{
+      label: `${meta.name} — Peak Discharge (m³/s)`,
+      data: floodState.results.map(r => r.Q),
+      backgroundColor: grad,
+      borderColor: '#ef4444',
+      borderWidth: 2,
+      borderRadius: 8,
+      borderSkipped: false,
+    }];
+  }
 
   state.charts.flood = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: results.map(r => `Q${r.period}`),
-      datasets: [{
-        label: 'Peak Flood Discharge (m³/s)',
-        data: results.map(r => r.Q),
-        backgroundColor: grad,
-        borderColor: '#ef4444',
-        borderWidth: 2,
-        borderRadius: 8,
-        borderSkipped: false,
-      }],
-    },
+    type: chartType,
+    data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
-      animation: { duration: 800, easing: 'easeOutQuart' },
+      animation: { duration: 750, easing: 'easeOutQuart' },
       plugins: {
         legend: { labels: { color: C.label, font: { family: 'Inter', size: 12 } } },
         tooltip: {
           backgroundColor: C.bg, titleColor: '#fca5a5', bodyColor: C.body,
           borderColor: 'rgba(239,68,68,0.3)', borderWidth: 1, padding: 12,
-          callbacks: { label: ctx => ` ${ctx.parsed.y.toFixed(1)} m³/s` },
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)} m³/s` },
         },
       },
       scales: {
-        x: { grid: { color: C.grid }, ticks: { color: C.label, font: { family: 'Inter', size: 12, weight: 600 } } },
+        x: { grid: { color: C.grid }, ticks: { color: C.label, font: { family: 'Inter', size: 11, weight: 600 } } },
         y: {
           grid: { color: C.grid },
           ticks: { color: C.label, font: { family: 'JetBrains Mono', size: 11 } },
@@ -573,19 +841,82 @@ function renderFloodRatios(results) {
     </div>`).join('');
 }
 
+function exportFloodCsv() {
+  if (!state.floodResults) { showToast('⚠️ No flood results to export.', 'error'); return; }
+  const { area, area3000, snowArea } = state.floodResults.inputs;
+  const lines = [
+    `# ${APP_NAME} (v${APP_VERSION}) — Flood Frequency Analysis CSV`,
+    `# A (km2): ${area} | A3000 (km2): ${area3000} | snow_area_a (km2): ${snowArea}`,
+    `# Source: ${FLOOD_SOURCE_LINE}`,
+  ];
+  if (state.floodResults.mode === 'compare') {
+    lines.push('Return Period (yr),Method,A (km2),A3000 (km2),Snow Area a (km2),Q (m3/s)');
+    state.floodResults.compareRows.forEach(r => {
+      lines.push(`${r.period},"HYDEST (WECS/DHM 1990)",${area},${area3000},${snowArea},${r.hydest1990.toFixed(2)}`);
+      lines.push(`${r.period},"Modified HYDEST (DHM 2004)",${area},${area3000},${snowArea},${r.modified2004.toFixed(2)}`);
+      lines.push(`${r.period},"Modified Dickens (Roorkee)",${area},${area3000},${snowArea},${r.dickens.toFixed(2)}`);
+    });
+  } else {
+    const mName = FLOOD_METHOD_META[state.floodResults.method].name;
+    lines.push('Return Period (yr),Method,A (km2),A3000 (km2),Snow Area a (km2),Q (m3/s)');
+    state.floodResults.results.forEach(r => {
+      lines.push(`${r.period},"${mName}",${area},${area3000},${snowArea},${r.Q.toFixed(2)}`);
+    });
+  }
+  lines.push(`# ${APP_CREDITS}`);
+  lines.push(`# Disclaimer: ${APP_DISCLAIMER}`);
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `HimaFlow_Flood_Flows_${getProjectSlug('Nepal')}.csv`;
+  a.click();
+  showToast('✅ Flood CSV downloaded!', 'success');
+}
+
 function exportFloodExcel() {
   if (!state.floodResults) { showToast('⚠️ No flood results to export.', 'error'); return; }
+  const { area, area3000, snowArea } = state.floodResults.inputs;
   const wb = XLSX.utils.book_new();
-  const wsData = [
-    ['WECS Nepal HYDEST — DHM 2004 Flood Flow Report'],
-    [`Area below 3000m: ${state.floodResults.area3000} km²`],
-    [`Generated: ${new Date().toLocaleString()}`],
-    [],
-    ['Return Period (yr)', 'Exceedance Probability', 'Peak Q (m³/s)', 'Typical Use'],
-    ...state.floodResults.results.map(r => [r.period, r.exceedance, parseFloat(r.Q.toFixed(2)), r.use]),
-  ];
+  let wsData;
+  if (state.floodResults.mode === 'compare') {
+    wsData = [
+      [`${APP_NAME} (v${APP_VERSION}) — Flood Frequency Comparison Report`],
+      [`Total Area A: ${area} km²`, `A3000: ${area3000} km²`, `Snow Area a: ${snowArea} km²`],
+      [`Generated: ${new Date().toLocaleString()}`],
+      [],
+      ['Return Period (yr)', 'HYDEST 1990 (m³/s)', 'Modified HYDEST 2004 (m³/s)', 'Modified Dickens (m³/s)', 'Min (m³/s)', 'Max (m³/s)'],
+      ...state.floodResults.compareRows.map(r => [
+        r.period,
+        parseFloat(r.hydest1990.toFixed(2)),
+        parseFloat(r.modified2004.toFixed(2)),
+        parseFloat(r.dickens.toFixed(2)),
+        parseFloat(r.minQ.toFixed(2)),
+        parseFloat(r.maxQ.toFixed(2))
+      ]),
+      [],
+      [`Source: ${FLOOD_SOURCE_LINE}`],
+      [APP_CREDITS],
+      [APP_DISCLAIMER]
+    ];
+  } else {
+    const mName = FLOOD_METHOD_META[state.floodResults.method].name;
+    wsData = [
+      [`${APP_NAME} (v${APP_VERSION}) — ${mName} Flood Flow Report`],
+      [`Total Area A: ${area} km²`, `A3000: ${area3000} km²`, `Snow Area a: ${snowArea} km²`],
+      [`Generated: ${new Date().toLocaleString()}`],
+      [],
+      ['Return Period (yr)', 'Exceedance Probability', 'Peak Q (m³/s)'],
+      ...state.floodResults.results.map(r => [r.period, r.exceedance, parseFloat(r.Q.toFixed(2))]),
+      [],
+      [`Source: ${FLOOD_SOURCE_LINE}`],
+      [APP_CREDITS],
+      [APP_DISCLAIMER]
+    ];
+  }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), 'Flood Flows');
-  XLSX.writeFile(wb, 'DHM2004_Flood_Flows.xlsx');
+  XLSX.writeFile(wb, `HimaFlow_Flood_Flows_${getProjectSlug('Nepal')}.xlsx`);
   showToast('✅ Excel downloaded!', 'success');
 }
 
@@ -599,14 +930,13 @@ function updateFDCTab(flows, fdc, { q50, q75, q85, q90, q95 }) {
 
   const meanQ = flows.reduce((a, b) => a + b, 0) / 12;
 
-  // FDC stats list
+  // Indicative FDC exceedance percentiles (Qmean shown separately as a non-percentile mean)
   const items = [
-    { key: 'Q₅₀',  desc: 'Median flow — 50% exceedance',        val: q50,  color: '#0ea5e9' },
-    { key: 'Q₇₅',  desc: 'Low flow threshold — 75% exceedance', val: q75,  color: '#06b6d4' },
-    { key: 'Q₈₅',  desc: 'Run-of-river design flow',            val: q85,  color: '#10b981' },
-    { key: 'Q₉₀',  desc: 'Environmental / minimum flow',        val: q90,  color: '#f59e0b' },
-    { key: 'Q₉₅',  desc: 'Drought flow — 95% exceedance',      val: q95,  color: '#ef4444' },
-    { key: 'Qₘₑₐₙ',desc: 'Annual mean flow',                    val: meanQ,color: '#8b5cf6' },
+    { key: 'Q₅₀', desc: 'Median monthly mean (50% exceedance)', val: q50, color: '#0ea5e9' },
+    { key: 'Q₇₅', desc: '75% exceedance threshold',             val: q75, color: '#06b6d4' },
+    { key: 'Q₈₅', desc: '85% exceedance threshold',             val: q85, color: '#10b981' },
+    { key: 'Q₉₀', desc: '90% exceedance threshold',             val: q90, color: '#f59e0b' },
+    { key: 'Q₉₅', desc: '95% exceedance threshold',             val: q95, color: '#ef4444' },
   ];
   el('fdc-stat-list').innerHTML = items.map(s => `
     <div class="fdc-stat-row">
@@ -618,7 +948,17 @@ function updateFDCTab(flows, fdc, { q50, q75, q85, q90, q95 }) {
         <div class="fdc-stat-val" style="color:${s.color}">${fmt(s.val, 3)}</div>
         <div class="fdc-stat-u">m³/s</div>
       </div>
-    </div>`).join('');
+    </div>`).join('') + `
+    <div class="fdc-stat-row" style="border-color:rgba(139,92,246,0.35); margin-top:4px;">
+      <div class="fdc-stat-info">
+        <span class="fdc-stat-key" style="color:#8b5cf6">Qₘₑₐₙ</span>
+        <span class="fdc-stat-desc">Annual mean flow (not a percentile)</span>
+      </div>
+      <div>
+        <div class="fdc-stat-val" style="color:#8b5cf6">${fmt(meanQ, 3)}</div>
+        <div class="fdc-stat-u">m³/s</div>
+      </div>
+    </div>`;
 
   window._q85 = q85;
   renderFDCChart(fdc);
@@ -708,21 +1048,21 @@ function downloadCanvasAsPng(canvas, filename) {
 function downloadMonthlyChart() {
   const canvas = el('chart-hydest');
   if (!canvas || !state.hydestResults) { showToast('⚠️ Run HYDEST calculation first to generate the chart.', 'error'); return; }
-  downloadCanvasAsPng(canvas, `HYDEST_Monthly_Hydrograph_${getProjectSlug('Nepal')}.png`);
+  downloadCanvasAsPng(canvas, `HimaFlow_Monthly_Hydrograph_${getProjectSlug('Nepal')}.png`);
   showToast('✅ Monthly Flow Hydrograph downloaded as PNG image!', 'success');
 }
 
 function downloadFloodChart() {
   const canvas = el('chart-flood');
   if (!canvas || !state.floodResults) { showToast('⚠️ Run Flood Flow calculation first to generate the chart.', 'error'); return; }
-  downloadCanvasAsPng(canvas, `HYDEST_Flood_Frequency_Curve_${getProjectSlug('Nepal')}.png`);
+  downloadCanvasAsPng(canvas, `HimaFlow_Flood_Frequency_Curve_${getProjectSlug('Nepal')}.png`);
   showToast('✅ Flood Frequency Curve downloaded as PNG image!', 'success');
 }
 
 function downloadFDCChart() {
   const canvas = el('chart-fdc');
   if (!canvas || !state.hydestResults) { showToast('⚠️ Run HYDEST calculation first to generate the FDC.', 'error'); return; }
-  downloadCanvasAsPng(canvas, `HYDEST_Flow_Duration_Curve_${getProjectSlug('Project')}.png`);
+  downloadCanvasAsPng(canvas, `HimaFlow_Flow_Duration_${getProjectSlug('Project')}.png`);
   showToast('✅ FDC Chart downloaded as PNG image!', 'success');
 }
 
@@ -730,7 +1070,7 @@ function exportFDCCsv() {
   if (!state.hydestResults) { showToast('⚠️ Run HYDEST calculation first.', 'error'); return; }
   const fdc = state.hydestResults.fdc;
   const area = state.hydestResults.inputs.area;
-  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HYDEST Project';
+  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HimaFlow Project';
   const header = ['Exceedance Probability (%)', 'Flow Q (m³/s)', 'Specific Discharge (L/s/km²)', 'Estimated Power at 100m Net Head (kW)'];
   const rows = fdc.map(p => {
     const spQ = (p.Q / area) * 1000;
@@ -738,19 +1078,21 @@ function exportFDCCsv() {
     return [p.P.toFixed(2), p.Q.toFixed(3), spQ.toFixed(2), pwr.toFixed(1)];
   });
   const csvContent = [
-    `# WECS Nepal HYDEST — Flow Duration Curve Data`,
+    `# ${APP_NAME} (v${APP_VERSION}) — Indicative Flow Duration Data (from Monthly Means)`,
     `# Project: ${projectName}`,
     `# Total Catchment Area: ${area} km²`,
     `# Date: ${new Date().toLocaleDateString()}`,
     header.join(','),
-    ...rows.map(r => r.join(','))
+    ...rows.map(r => r.join(',')),
+    `# ${APP_CREDITS}`,
+    `# Disclaimer: ${APP_DISCLAIMER}`
   ].join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `HYDEST_FDC_${getProjectSlug('Project')}.csv`;
+  a.download = `HimaFlow_FDC_${getProjectSlug('Project')}.csv`;
   a.click();
   showToast('✅ FDC CSV exported!', 'success');
 }
@@ -760,13 +1102,13 @@ function exportFDCExcel() {
   const fdc = state.hydestResults.fdc;
   const { area } = state.hydestResults.inputs;
   const { meanQ, q50, q75, q85, q90, q95 } = state.hydestResults.stats;
-  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HYDEST Project';
+  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HimaFlow Project';
   const wb = XLSX.utils.book_new();
   const wsData = [
-    ['WECS Nepal HYDEST — Flow Duration Curve & Hydropower Analysis'],
+    [`${APP_NAME} (v${APP_VERSION}) — Indicative Flow Duration Analysis`],
     [`Project: ${projectName}`],
     [`Total Catchment Area: ${area} km²`],
-    [`Mean Annual Flow: ${meanQ.toFixed(3)} m³/s`],
+    [`Mean Annual Flow (non-percentile): ${meanQ.toFixed(3)} m³/s`],
     [`Generated: ${new Date().toLocaleString()}`],
     [],
     ['Exceedance Probability (%)', 'Flow Q (m³/s)', 'Specific Discharge (L/s/km²)', 'Power Potential at 100m Head (kW)'],
@@ -777,16 +1119,19 @@ function exportFDCExcel() {
       parseFloat((9.81 * p.Q * 100 * 0.85).toFixed(1))
     ]),
     [],
-    ['Key Design Discharge Benchmarks'],
-    ['Q50 (Median Flow)', parseFloat(q50.toFixed(3)), 'm³/s'],
-    ['Q75 (Low Flow)', parseFloat(q75.toFixed(3)), 'm³/s'],
-    ['Q85 (Run-of-River Design Flow)', parseFloat(q85.toFixed(3)), 'm³/s'],
-    ['Q90 (Environmental Flow)', parseFloat(q90.toFixed(3)), 'm³/s'],
-    ['Q95 (Drought Minimum)', parseFloat(q95.toFixed(3)), 'm³/s'],
+    ['Indicative Exceedance Percentiles'],
+    ['Q50 (Median)', parseFloat(q50.toFixed(3)), 'm³/s'],
+    ['Q75 (75% exceedance)', parseFloat(q75.toFixed(3)), 'm³/s'],
+    ['Q85 (85% exceedance)', parseFloat(q85.toFixed(3)), 'm³/s'],
+    ['Q90 (90% exceedance)', parseFloat(q90.toFixed(3)), 'm³/s'],
+    ['Q95 (95% exceedance)', parseFloat(q95.toFixed(3)), 'm³/s'],
+    [],
+    [APP_CREDITS],
+    [APP_DISCLAIMER]
   ];
 
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), 'Flow Duration Curve');
-  XLSX.writeFile(wb, `HYDEST_FDC_${projectName.replace(/\s+/g, '_')}.xlsx`);
+  XLSX.writeFile(wb, `HimaFlow_FDC_${getProjectSlug('Project')}.xlsx`);
   showToast('✅ FDC Excel spreadsheet downloaded!', 'success');
 }
 
@@ -879,16 +1224,16 @@ function exportPDF() {
 
   doc.setTextColor(56, 189, 248); // sky-light
   doc.setFontSize(22); doc.setFont('helvetica', 'bold');
-  doc.text('WECS Nepal', 14, 18);
+  doc.text('HimaFlow', 14, 18);
 
   doc.setTextColor(203, 213, 225);
-  doc.setFontSize(11); doc.setFont('helvetica', 'normal');
-  doc.text('Hydrological Design Study Tool  |  HYDEST Report', 14, 27);
+  doc.setFontSize(10.5); doc.setFont('helvetica', 'normal');
+  doc.text(`${APP_SUBTITLE}  |  HYDEST Monthly Report`, 14, 27);
 
-  doc.setTextColor(100, 116, 139);
-  doc.setFontSize(9);
-  doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 36);
-  doc.text('WECS/DHM (1990) Methodology', 14, 42);
+  doc.setTextColor(148, 163, 184);
+  doc.setFontSize(8.5);
+  doc.text(`Generated: ${new Date().toLocaleString()} · Method: HYDEST (WECS/DHM 1990)`, 14, 35);
+  doc.text(APP_CREDITS, 14, 41);
 
   // ── Project Info ──
   let y = 56;
@@ -899,7 +1244,7 @@ function exportPDF() {
   doc.setFontSize(9); doc.setFont('helvetica', 'normal');
   doc.setTextColor(51, 65, 85);
   const info = [
-    ['Method', 'WECS/DHM (1990) HYDEST'],
+    ['Method', 'HYDEST (WECS/DHM 1990)'],
     ['Total Basin Area (A)', `${area} km²`],
     ['Area below 5000m (A₅₀₀₀)', `${area5k} km²`],
     ['Mean Monsoon Precipitation (MMP)', `${mmp} mm`],
@@ -917,13 +1262,13 @@ function exportPDF() {
 
   const statsArr = [
     ['Mean Annual Flow', `${meanQ.toFixed(3)} m³/s`],
-    ['Peak Monthly Flow', `${maxQ.toFixed(3)} m³/s`],
-    ['Minimum Monthly Flow', `${minQ.toFixed(3)} m³/s`],
+    ['Peak monthly mean flow', `${maxQ.toFixed(3)} m³/s`],
+    ['Lowest monthly mean flow', `${minQ.toFixed(3)} m³/s`],
     ['Annual Volume', `${volMm3.toFixed(1)} Mm³/yr`],
     ['Specific Discharge', `${specQ.toFixed(1)} L/s/km²`],
     ['Annual Runoff Depth', `${runoff.toFixed(0)} mm/yr`],
-    ['Q₈₅ (Design Flow)', `${q85.toFixed(3)} m³/s`],
-    ['Q₉₅ (Min. Water Supply)', `${q95.toFixed(3)} m³/s`],
+    ['Q₈₅ (85% exceedance)', `${q85.toFixed(3)} m³/s`],
+    ['Q₉₅ (95% exceedance)', `${q95.toFixed(3)} m³/s`],
   ];
   doc.setFontSize(9);
   statsArr.forEach(([lbl, val]) => {
@@ -970,12 +1315,13 @@ function exportPDF() {
   const pages = doc.internal.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p);
-    doc.setFontSize(7.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(148, 163, 184);
-    doc.text('WECS Nepal HYDEST Tool | Based on WECS/DHM (1990) | For pre-feasibility purposes only — verify with site-specific data.', 14, 289);
+    doc.setFontSize(7.2); doc.setFont('helvetica', 'normal'); doc.setTextColor(100, 116, 139);
+    doc.text(`${APP_NAME} v${APP_VERSION} | ${APP_CREDITS}`, 14, 284);
+    doc.text(APP_DISCLAIMER, 14, 289);
     doc.text(`Page ${p} of ${pages}`, 196, 289, { align: 'right' });
   }
 
-  doc.save(`${projectName.replace(/\s+/g,'_')}_HYDEST_Report.pdf`);
+  doc.save(`${projectName.replace(/\s+/g,'_')}_HimaFlow_HYDEST_Report.pdf`);
   showToast('✅ PDF report downloaded!', 'success');
 }
 
@@ -991,23 +1337,23 @@ function exportExcel() {
 
   // Monthly flows sheet
   const ws1Data = [
-    [`WECS Nepal — HYDEST Monthly Flow Report`],
+    [`${APP_NAME} (v${APP_VERSION}) — HYDEST Monthly Flow Report`],
     [`Project: ${projectName}`],
-    [`Method: WECS/DHM (1990) HYDEST`],
+    [`Method: HYDEST (WECS/DHM 1990)`],
     [`Total Area (A): ${area} km²`, `A₅₀₀₀: ${area5k} km²`, `MMP: ${mmp} mm`],
     [`Generated: ${new Date().toLocaleString()}`],
     [],
     ['Annual Statistics'],
     ['Mean Annual Flow', `${meanQ.toFixed(3)} m³/s`],
-    ['Peak Monthly Flow', `${maxQ.toFixed(3)} m³/s`],
-    ['Minimum Monthly Flow', `${minQ.toFixed(3)} m³/s`],
+    ['Peak monthly mean flow', `${maxQ.toFixed(3)} m³/s`],
+    ['Lowest monthly mean flow', `${minQ.toFixed(3)} m³/s`],
     ['Annual Volume', `${volMm3.toFixed(1)} Mm³/yr`],
     ['Specific Discharge', `${specQ.toFixed(1)} L/s/km²`],
     ['Annual Runoff Depth', `${runoff.toFixed(0)} mm/yr`],
-    ['Q₅₀ (Median Flow)', `${q50.toFixed(3)} m³/s`],
-    ['Q₈₅ (Design Flow)', `${q85.toFixed(3)} m³/s`],
-    ['Q₉₀ (Environmental Flow)', `${q90.toFixed(3)} m³/s`],
-    ['Q₉₅ (Drought Flow)', `${q95.toFixed(3)} m³/s`],
+    ['Q₅₀ (50% exceedance)', `${q50.toFixed(3)} m³/s`],
+    ['Q₈₅ (85% exceedance)', `${q85.toFixed(3)} m³/s`],
+    ['Q₉₀ (90% exceedance)', `${q90.toFixed(3)} m³/s`],
+    ['Q₉₅ (95% exceedance)', `${q95.toFixed(3)} m³/s`],
     [],
     ['Month', 'Season', 'Q (m³/s)', 'Specific Q (L/s/km²)', 'Monthly Volume (Mm³)', '% of Annual'],
     ...results.map((r, i) => {
@@ -1017,18 +1363,24 @@ function exportExcel() {
       return [r.month, season, +r.Q.toFixed(5), +(r.Q*1000/area).toFixed(3), +vol.toFixed(4), +pct.toFixed(2)];
     }),
     ['Annual Mean / Total', '—', +meanQ.toFixed(5), +(meanQ*1000/area).toFixed(3), +volMm3.toFixed(2), 100],
+    [],
+    [APP_CREDITS],
+    [APP_DISCLAIMER]
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ws1Data), 'Monthly Flows');
 
   // Coefficients sheet
   const ws2Data = [
-    ['HYDEST Coefficients — WECS/DHM 1990'],
+    ['HYDEST Coefficients — WECS/DHM 1990 (Subedi et al. 2022, Table 4)'],
     ['Month', 'C', 'A1', 'A2', 'A3'],
     ...HYDEST_COEFF.map(c => [c.month, c.C, c.A1, c.A2, c.A3]),
+    [],
+    [APP_CREDITS],
+    [APP_DISCLAIMER]
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ws2Data), 'Coefficients');
 
-  XLSX.writeFile(wb, `${projectName.replace(/\s+/g,'_')}_HYDEST.xlsx`);
+  XLSX.writeFile(wb, `${projectName.replace(/\s+/g,'_')}_HimaFlow_HYDEST.xlsx`);
   showToast('✅ Excel file downloaded!', 'success');
 }
 
@@ -1071,6 +1423,7 @@ function loadProject() {
   el('total-area').value    = p.area;
   el('area-5000').value     = p.area5k;
   el('mmp').value           = p.mmp;
+  if (el('flood-total-area')) el('flood-total-area').value = p.area;
   if (p.a3000) el('area-3000').value = p.a3000;
   showToast(`✅ Loaded: "${p.name}"`, 'success');
   runHYDEST();
@@ -1089,7 +1442,8 @@ function loadPreset(key) {
   el('area-5000').value    = p.a5000;
   el('mmp').value          = p.mmp;
   el('area-3000').value    = p.a3000;
-  showToast(`📍 Loaded: ${p.name}`, 'success');
+  if (el('flood-total-area')) el('flood-total-area').value = p.area;
+  showToast(`📍 Loaded: ${p.name} (A, A₅₀₀₀, A₃₀₀₀, MMP filled — verify against DHM data)`, 'success');
   runHYDEST();
 }
 
@@ -1109,7 +1463,7 @@ function toggleTheme() {
     renderHydestChart(state.hydestResults.flows);
     if (state.charts.fdc && state.hydestResults.fdc) renderFDCChart(state.hydestResults.fdc);
   }
-  if (state.floodResults) renderFloodChart(state.floodResults.results);
+  if (state.floodResults) renderFloodChart(state.floodResults);
 }
 
 /* ====================================================================
@@ -1172,7 +1526,7 @@ function initValidationHints() {
    ==================================================================== */
 
 function populateReferenceTables() {
-  // HYDEST coefficients
+  // HYDEST coefficients (WECS/DHM 1990 — unchanged)
   const coeffTbody = el('coeff-tbody');
   if (coeffTbody) {
     coeffTbody.innerHTML = HYDEST_COEFF.map(c => {
@@ -1186,16 +1540,6 @@ function populateReferenceTables() {
         <td class="text-cell" style="font-size:0.78em;color:var(--txt-dim)">${terms.join(' × ') || '<em>C only</em>'}</td>
       </tr>`;
     }).join('');
-  }
-
-  // DHM 2004 coefficients
-  const dhmTbody = el('dhm-tbody');
-  if (dhmTbody) {
-    dhmTbody.innerHTML = DHM2004_COEFF.map(c => `<tr>
-      <td class="text-cell" style="font-weight:700;color:var(--coral)">${c.period}-year</td>
-      <td>${c.k}</td><td>${c.b}</td>
-      <td>${(1/c.period*100).toFixed(1)}%</td>
-    </tr>`).join('');
   }
 }
 
@@ -1217,9 +1561,16 @@ function init() {
   // Preset select
   el('preset-select').addEventListener('change', e => loadPreset(e.target.value));
 
+  // Flood method selector
+  el('flood-method')?.addEventListener('change', toggleFloodMethodUI);
+  toggleFloodMethodUI();
+
   // Enter key to calculate
   ['total-area','area-5000','mmp'].forEach(id =>
     el(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') runHYDEST(); })
+  );
+  ['flood-total-area','area-3000','flood-snow-area'].forEach(id =>
+    el(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') runFlood(); })
   );
 
   // Init subsystems
@@ -1235,17 +1586,27 @@ function init() {
     el('btn-theme').querySelector('.icon-sun').style.display  = 'block';
   }
 
-  console.log('🌊 WECS Nepal HYDEST Tool initialized — WECS/DHM (1990) method loaded.');
+  console.log(`🌊 ${APP_NAME} v${APP_VERSION} initialized — ${APP_SUBTITLE}`);
 }
 
 if (typeof window !== 'undefined') {
-  window.downloadMonthlyChart = downloadMonthlyChart;
-  window.downloadFloodChart   = downloadFloodChart;
-  window.downloadFDCChart     = downloadFDCChart;
-  window.exportFDCCsv         = exportFDCCsv;
-  window.exportFDCExcel       = exportFDCExcel;
-  window.showToast            = showToast;
-  window.getHydestResults     = () => state.hydestResults;
+  window.downloadMonthlyChart  = downloadMonthlyChart;
+  window.downloadFloodChart    = downloadFloodChart;
+  window.downloadFDCChart      = downloadFDCChart;
+  window.exportFDCCsv          = exportFDCCsv;
+  window.exportFDCExcel        = exportFDCExcel;
+  window.exportFloodCsv        = exportFloodCsv;
+  window.exportFloodExcel      = exportFloodExcel;
+  window.toggleFloodMethodUI   = toggleFloodMethodUI;
+  window.showToast             = showToast;
+  window.getHydestResults      = () => state.hydestResults;
+  window.calcHYDEST            = calcHYDEST;
+  window.calcFloodHYDEST1990   = calcFloodHYDEST1990;
+  window.calcFloodModified2004 = calcFloodModified2004;
+  window.calcFloodDickens      = calcFloodDickens;
+  window.FLOOD_S_VALUES        = FLOOD_S_VALUES;
 }
 
-document.addEventListener('DOMContentLoaded', init);
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', init);
+}
