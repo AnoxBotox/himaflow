@@ -436,6 +436,8 @@ function renderHydestChart(flows) {
 }
 
 function renderSensitivity(area, area5k, mmp, baseFlows) {
+  const grid = el('sens-grid');
+  if (!grid) return;
   const mmpLow  = mmp * 0.9;
   const mmpHigh = mmp * 1.1;
   const low  = calcHYDEST(area, area5k, mmpLow).map(r => r.Q);
@@ -451,6 +453,8 @@ function renderSensitivity(area, area5k, mmp, baseFlows) {
 }
 
 function renderDesignFlows({ q50, q75, q85, q90, q95, meanQ }) {
+  const grid = el('design-flow-grid');
+  if (!grid) return;
   const flows = [
     { label: 'Qₘₑₐₙ', sub: 'Mean annual flow',    val: meanQ, color: '#8b5cf6', use: 'Resource assessment' },
     { label: 'Q₅₀',   sub: 'Median flow (50% exc)', val: q50,   color: '#0ea5e9', use: 'Water availability' },
@@ -459,7 +463,7 @@ function renderDesignFlows({ q50, q75, q85, q90, q95, meanQ }) {
     { label: 'Q₉₀',   sub: 'Env. flow (90% exc)',   val: q90,   color: '#f59e0b', use: 'Environmental flow' },
     { label: 'Q₉₅',   sub: 'Drought flow (95% exc)',val: q95,   color: '#ef4444', use: 'Water supply min.' },
   ];
-  el('design-flow-grid').innerHTML = flows.map(f => `
+  grid.innerHTML = flows.map(f => `
     <div class="df-tile">
       <div class="df-label" style="color:${f.color}">${f.label}</div>
       <div class="df-sublabel">${f.use}</div>
@@ -680,31 +684,63 @@ function renderFDCChart(fdc) {
   });
 }
 
+function getProjectSlug(fallback = 'Nepal') {
+  const raw = el('project-name')?.value?.trim() || state.projectName || fallback;
+  return raw.replace(/[^\w\-]+/g, '_');
+}
+
+function downloadCanvasAsPng(canvas, filename) {
+  const dark = isDark();
+  const off = document.createElement('canvas');
+  off.width = canvas.width;
+  off.height = canvas.height;
+  const ctx = off.getContext('2d');
+  ctx.fillStyle = dark ? '#0a142d' : '#ffffff';
+  ctx.fillRect(0, 0, off.width, off.height);
+  ctx.drawImage(canvas, 0, 0);
+
+  const a = document.createElement('a');
+  a.href = off.toDataURL('image/png', 1.0);
+  a.download = filename;
+  a.click();
+}
+
+function downloadMonthlyChart() {
+  const canvas = el('chart-hydest');
+  if (!canvas || !state.hydestResults) { showToast('⚠️ Run HYDEST calculation first to generate the chart.', 'error'); return; }
+  downloadCanvasAsPng(canvas, `HYDEST_Monthly_Hydrograph_${getProjectSlug('Nepal')}.png`);
+  showToast('✅ Monthly Flow Hydrograph downloaded as PNG image!', 'success');
+}
+
+function downloadFloodChart() {
+  const canvas = el('chart-flood');
+  if (!canvas || !state.floodResults) { showToast('⚠️ Run Flood Flow calculation first to generate the chart.', 'error'); return; }
+  downloadCanvasAsPng(canvas, `HYDEST_Flood_Frequency_Curve_${getProjectSlug('Nepal')}.png`);
+  showToast('✅ Flood Frequency Curve downloaded as PNG image!', 'success');
+}
+
 function downloadFDCChart() {
   const canvas = el('chart-fdc');
-  if (!canvas) { showToast('⚠️ No FDC chart available.', 'error'); return; }
-  const url = canvas.toDataURL('image/png', 1.0);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `HYDEST_Flow_Duration_Curve_${state.projectName || 'Project'}.png`;
-  a.click();
+  if (!canvas || !state.hydestResults) { showToast('⚠️ Run HYDEST calculation first to generate the FDC.', 'error'); return; }
+  downloadCanvasAsPng(canvas, `HYDEST_Flow_Duration_Curve_${getProjectSlug('Project')}.png`);
   showToast('✅ FDC Chart downloaded as PNG image!', 'success');
 }
 
 function exportFDCCsv() {
   if (!state.hydestResults) { showToast('⚠️ Run HYDEST calculation first.', 'error'); return; }
   const fdc = state.hydestResults.fdc;
-  const projectName = state.projectName || 'HYDEST Project';
+  const area = state.hydestResults.inputs.area;
+  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HYDEST Project';
   const header = ['Exceedance Probability (%)', 'Flow Q (m³/s)', 'Specific Discharge (L/s/km²)', 'Estimated Power at 100m Net Head (kW)'];
   const rows = fdc.map(p => {
-    const spQ = (p.Q / state.hydestResults.area) * 1000;
+    const spQ = (p.Q / area) * 1000;
     const pwr = 9.81 * p.Q * 100 * 0.85;
     return [p.P.toFixed(2), p.Q.toFixed(3), spQ.toFixed(2), pwr.toFixed(1)];
   });
   const csvContent = [
     `# WECS Nepal HYDEST — Flow Duration Curve Data`,
     `# Project: ${projectName}`,
-    `# Total Catchment Area: ${state.hydestResults.area} km²`,
+    `# Total Catchment Area: ${area} km²`,
     `# Date: ${new Date().toLocaleDateString()}`,
     header.join(','),
     ...rows.map(r => r.join(','))
@@ -714,7 +750,7 @@ function exportFDCCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `HYDEST_FDC_${projectName.replace(/\s+/g, '_')}.csv`;
+  a.download = `HYDEST_FDC_${getProjectSlug('Project')}.csv`;
   a.click();
   showToast('✅ FDC CSV exported!', 'success');
 }
@@ -722,29 +758,31 @@ function exportFDCCsv() {
 function exportFDCExcel() {
   if (!state.hydestResults) { showToast('⚠️ Run HYDEST calculation first.', 'error'); return; }
   const fdc = state.hydestResults.fdc;
-  const projectName = state.projectName || 'HYDEST Project';
+  const { area } = state.hydestResults.inputs;
+  const { meanQ, q50, q75, q85, q90, q95 } = state.hydestResults.stats;
+  const projectName = el('project-name')?.value?.trim() || state.projectName || 'HYDEST Project';
   const wb = XLSX.utils.book_new();
   const wsData = [
     ['WECS Nepal HYDEST — Flow Duration Curve & Hydropower Analysis'],
     [`Project: ${projectName}`],
-    [`Total Catchment Area: ${state.hydestResults.area} km²`],
-    [`Mean Annual Flow: ${state.hydestResults.meanQ.toFixed(3)} m³/s`],
+    [`Total Catchment Area: ${area} km²`],
+    [`Mean Annual Flow: ${meanQ.toFixed(3)} m³/s`],
     [`Generated: ${new Date().toLocaleString()}`],
     [],
     ['Exceedance Probability (%)', 'Flow Q (m³/s)', 'Specific Discharge (L/s/km²)', 'Power Potential at 100m Head (kW)'],
     ...fdc.map(p => [
       parseFloat(p.P.toFixed(2)),
       parseFloat(p.Q.toFixed(3)),
-      parseFloat(((p.Q / state.hydestResults.area) * 1000).toFixed(2)),
+      parseFloat(((p.Q / area) * 1000).toFixed(2)),
       parseFloat((9.81 * p.Q * 100 * 0.85).toFixed(1))
     ]),
     [],
     ['Key Design Discharge Benchmarks'],
-    ['Q50 (Median Flow)', parseFloat(state.hydestResults.designFlows.q50.toFixed(3)), 'm³/s'],
-    ['Q75 (Low Flow)', parseFloat(state.hydestResults.designFlows.q75.toFixed(3)), 'm³/s'],
-    ['Q85 (Run-of-River Design Flow)', parseFloat(state.hydestResults.designFlows.q85.toFixed(3)), 'm³/s'],
-    ['Q90 (Environmental Flow)', parseFloat(state.hydestResults.designFlows.q90.toFixed(3)), 'm³/s'],
-    ['Q95 (Drought Minimum)', parseFloat(state.hydestResults.designFlows.q95.toFixed(3)), 'm³/s'],
+    ['Q50 (Median Flow)', parseFloat(q50.toFixed(3)), 'm³/s'],
+    ['Q75 (Low Flow)', parseFloat(q75.toFixed(3)), 'm³/s'],
+    ['Q85 (Run-of-River Design Flow)', parseFloat(q85.toFixed(3)), 'm³/s'],
+    ['Q90 (Environmental Flow)', parseFloat(q90.toFixed(3)), 'm³/s'],
+    ['Q95 (Drought Minimum)', parseFloat(q95.toFixed(3)), 'm³/s'],
   ];
 
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), 'Flow Duration Curve');
@@ -1135,24 +1173,30 @@ function initValidationHints() {
 
 function populateReferenceTables() {
   // HYDEST coefficients
-  el('coeff-tbody').innerHTML = HYDEST_COEFF.map(c => {
-    const terms = [];
-    if (c.A1) terms.push('A<sup>A₁</sup>');
-    if (c.A2) terms.push('(A₅₀₀₀+1)<sup>A₂</sup>');
-    if (c.A3) terms.push('MMP<sup>A₃</sup>');
-    return `<tr>
-      <td class="text-cell" style="font-weight:600">${c.month}</td>
-      <td>${c.C}</td><td>${c.A1}</td><td>${c.A2}</td><td>${c.A3}</td>
-      <td class="text-cell" style="font-size:0.78em;color:var(--txt-dim)">${terms.join(' × ') || '<em>C only</em>'}</td>
-    </tr>`;
-  }).join('');
+  const coeffTbody = el('coeff-tbody');
+  if (coeffTbody) {
+    coeffTbody.innerHTML = HYDEST_COEFF.map(c => {
+      const terms = [];
+      if (c.A1) terms.push('A<sup>A₁</sup>');
+      if (c.A2) terms.push('(A₅₀₀₀+1)<sup>A₂</sup>');
+      if (c.A3) terms.push('MMP<sup>A₃</sup>');
+      return `<tr>
+        <td class="text-cell" style="font-weight:600">${c.month}</td>
+        <td>${c.C}</td><td>${c.A1}</td><td>${c.A2}</td><td>${c.A3}</td>
+        <td class="text-cell" style="font-size:0.78em;color:var(--txt-dim)">${terms.join(' × ') || '<em>C only</em>'}</td>
+      </tr>`;
+    }).join('');
+  }
 
   // DHM 2004 coefficients
-  el('dhm-tbody').innerHTML = DHM2004_COEFF.map(c => `<tr>
-    <td class="text-cell" style="font-weight:700;color:var(--coral)">${c.period}-year</td>
-    <td>${c.k}</td><td>${c.b}</td>
-    <td>${(1/c.period*100).toFixed(1)}%</td>
-  </tr>`).join('');
+  const dhmTbody = el('dhm-tbody');
+  if (dhmTbody) {
+    dhmTbody.innerHTML = DHM2004_COEFF.map(c => `<tr>
+      <td class="text-cell" style="font-weight:700;color:var(--coral)">${c.period}-year</td>
+      <td>${c.k}</td><td>${c.b}</td>
+      <td>${(1/c.period*100).toFixed(1)}%</td>
+    </tr>`).join('');
+  }
 }
 
 /* ====================================================================
@@ -1192,6 +1236,16 @@ function init() {
   }
 
   console.log('🌊 WECS Nepal HYDEST Tool initialized — WECS/DHM (1990) method loaded.');
+}
+
+if (typeof window !== 'undefined') {
+  window.downloadMonthlyChart = downloadMonthlyChart;
+  window.downloadFloodChart   = downloadFloodChart;
+  window.downloadFDCChart     = downloadFDCChart;
+  window.exportFDCCsv         = exportFDCCsv;
+  window.exportFDCExcel       = exportFDCExcel;
+  window.showToast            = showToast;
+  window.getHydestResults     = () => state.hydestResults;
 }
 
 document.addEventListener('DOMContentLoaded', init);

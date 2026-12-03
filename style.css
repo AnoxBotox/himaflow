@@ -642,6 +642,127 @@ body {
 .row-peak td { color: #fca5a5 !important; }
 .row-min td  { color: #86efac !important; }
 
+/* Design Flows Grid */
+.df-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+@media (max-width: 720px) { .df-grid { grid-template-columns: repeat(2, 1fr); } }
+.df-tile {
+  background: var(--bg-input);
+  border: 1px solid var(--bdr);
+  border-radius: var(--r-sm);
+  padding: 12px 14px;
+  transition: var(--ease);
+}
+.df-tile:hover { border-color: var(--bdr-hover); transform: translateY(-1px); }
+.df-label { font-size: 0.95rem; font-weight: 800; margin-bottom: 2px; }
+.df-sublabel { font-size: 0.7rem; color: var(--txt-dim); margin-bottom: 6px; }
+.df-value { font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; }
+.df-unit { font-size: 0.68rem; color: var(--txt-dim); margin-top: 3px; }
+
+/* Sensitivity Grid */
+.sens-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+@media (max-width: 900px) { .sens-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 560px) { .sens-grid { grid-template-columns: repeat(3, 1fr); } }
+.sens-tile {
+  background: var(--bg-input);
+  border: 1px solid var(--bdr);
+  border-radius: var(--r-sm);
+  padding: 9px 8px;
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+}
+.sens-month { font-family: 'Inter', sans-serif; font-weight: 700; color: var(--txt-sky); margin-bottom: 4px; font-size: 0.75rem; }
+.sens-up { color: #6ee7b7; font-size: 0.7rem; }
+.sens-base { color: var(--txt-head); font-weight: 700; margin: 2px 0; }
+.sens-dn { color: #fca5a5; font-size: 0.7rem; }
+
+/* Flood Ratios Grid */
+.ratio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+.ratio-tile {
+  background: var(--bg-input);
+  border: 1px solid var(--bdr);
+  border-radius: var(--r-sm);
+  padding: 10px 12px;
+  text-align: center;
+}
+.ratio-label { font-size: 0.72rem; font-weight: 600; color: var(--txt-dim); margin-bottom: 4px; }
+.ratio-value { font-family: 'JetBrains Mono', monospace; font-size: 1.15rem; font-weight: 700; color: var(--sky-light); }
+
+/* FDC & Hydropower Estimate */
+.empty-state {
+  text-align: center;
+  padding: 56px 24px;
+  background: var(--bg-card);
+  border: 1px solid var(--bdr);
+  border-radius: var(--r-lg);
+}
+.empty-gfx { font-size: 2.8rem; margin-bottom: 12px; }
+.empty-state h2 { color: var(--txt-head); margin-bottom: 8px; font-size: 1.25rem; }
+.empty-state p { color: var(--txt-dim); max-width: 460px; margin: 0 auto 20px; font-size: 0.9rem; }
+
+.fdc-grid {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 960px) { .fdc-grid { grid-template-columns: 1fr; } }
+.fdc-stat-list { display: flex; flex-direction: column; gap: 10px; }
+.fdc-stat-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--bdr);
+  border-radius: var(--r-sm);
+}
+.fdc-stat-info { display: flex; flex-direction: column; }
+.fdc-stat-key { font-weight: 800; font-size: 0.92rem; }
+.fdc-stat-desc { font-size: 0.7rem; color: var(--txt-dim); }
+.fdc-stat-val { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.02rem; text-align: right; }
+.fdc-stat-u { font-size: 0.66rem; color: var(--txt-dim); text-align: right; }
+
+.hydro-result-box {
+  margin-top: 14px;
+  padding: 14px;
+  background: rgba(16, 185, 129, 0.07);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: var(--r-sm);
+}
+.hydro-power-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--emerald);
+}
+.hydro-breakdown { font-size: 0.76rem; color: var(--txt-body); margin-top: 4px; line-height: 1.5; }
+
+/* Reference & Converter Grid */
+.ref-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.ref-wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .ref-grid { grid-template-columns: 1fr; } }
+
+.conv-grid { display: flex; flex-direction: column; gap: 14px; }
+.conv-pair { display: flex; align-items: center; gap: 8px; }
+.conv-pair .field-row { flex: 1; min-width: 0; }
+.conv-eq { font-weight: 700; color: var(--txt-dim); }
+
 /* ====================================================================
    HYDEST HYDROSITE MODULE STYLES
    ==================================================================== */

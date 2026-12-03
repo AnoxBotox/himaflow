@@ -1,29 +1,29 @@
 ﻿{
-  name: hydest-nepal-hydrosite,
-  version: 2.5.0,
-  description: Professional Nepal Hydrology Calculator (WECS 1990 / DHM 2004) & HydroSite Preliminary Hydropower GIS Reconnaissance System,
-  main: index.html,
-  scripts: {
-    start: npx serve . -l 3000,
-    test: node -c app.js hydrosite-data.js hydrosite-engine.js hydrosite.js
+  "name": "hydest-nepal-hydrosite",
+  "version": "2.5.0",
+  "description": "Professional Nepal Hydrology Calculator (WECS 1990 / DHM 2004) & HydroSite Preliminary Hydropower GIS Reconnaissance System",
+  "main": "index.html",
+  "scripts": {
+    "start": "npx serve . -l 3000",
+    "test": "node -c app.js && node -c hydrosite-data.js && node -c hydrosite-engine.js && node -c hydrosite.js"
   },
-  keywords: [
-    nepal,
-    hydrology,
-    hydropower,
-    hydest,
-    wecs,
-    dhm,
-    gis,
-    leafet,
-    site-reconnaissance,
-    mcda,
-    renewable-energy
+  "keywords": [
+    "nepal",
+    "hydrology",
+    "hydropower",
+    "hydest",
+    "wecs",
+    "dhm",
+    "gis",
+    "leaflet",
+    "site-reconnaissance",
+    "mcda",
+    "renewable-energy"
   ],
-  author: HYDEST / WECS Nepal Contributors,
-  license: MIT,
-  repository: {
-    type: git,
-    url: https://github.com/username/hydest-nepal-hydrosite.git
+  "author": "HYDEST / WECS Nepal Contributors",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/username/hydest-nepal-hydrosite.git"
   }
 }

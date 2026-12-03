@@ -177,7 +177,7 @@ function bindHydroSiteEvents() {
     showToast(`DEM Source: ${meta.name} (${meta.resolution_m}m)`, 'info');
   });
 
-  document.getElementById('hs-btn-detect')?.addEventListener('click', runAutoDetection);
+  // hs-btn-detect uses inline onclick="runAutoDetection()" in index.html to avoid double invocation
   document.getElementById('hs-export-geojson')?.addEventListener('click', exportSitesGeoJSON);
   document.getElementById('hs-export-csv')?.addEventListener('click', exportSitesCSV);
 
@@ -553,20 +553,32 @@ function snapToRiver(lat, lon, riverPoints) {
   return { lat: closest[0], lon: closest[1], elev: closest[2] };
 }
 
-/** Add Interactive Marker for Candidate Site */
+/** Add Interactive Marker for Candidate Site ON STREAM CHANNEL */
 function addSiteMarkerToMap(site) {
-  const midLat = (site.intake.lat + site.powerhouse.lat) / 2;
-  const midLon = (site.intake.lon + site.powerhouse.lon) / 2;
-
   const icon = L.divIcon({
     className: 'hs-marker-icon hs-marker-site',
     html: `⚡`,
     iconSize: [26, 26],
   });
 
-  const marker = L.marker([midLat, midLon], { icon }).addTo(HS.layerGroups.candidateSites);
-  marker.bindTooltip(`<strong>${site.id}: ${site.river}</strong><br>Head: ${site.grossHead}m | Capacity: ~${site.capacityMw} MW<br>Score: <strong>${site.score}/100</strong> | Scheme: ${site.schemeType}`, { sticky: true });
+  // Position marker directly at the Intake location ON THE STREAM CHANNEL
+  const marker = L.marker([site.intake.lat, site.intake.lon], { icon }).addTo(HS.layerGroups.candidateSites);
+  marker.bindTooltip(`<strong>${site.id}: ${site.river}</strong><br>📍 Intake on Stream (Elev: ${site.intake.elev}m)<br>Head: ${site.grossHead}m | Capacity: ~${site.capacityMw} MW<br>Score: <strong>${site.score}/100</strong> | Scheme: ${site.schemeType}`, { sticky: true });
   marker.on('click', () => selectCandidateSite(site));
+
+  // Draw the candidate reach directly along the river stream bed
+  if (site.riverPts && site.intakeIdx !== undefined && site.phIdx !== undefined) {
+    const streamPts = site.riverPts.slice(site.intakeIdx, site.phIdx + 1).map(p => [p[0], p[1]]);
+    if (streamPts.length >= 2) {
+      L.polyline(streamPts, {
+        color: '#38bdf8',
+        weight: 4.5,
+        opacity: 0.85
+      }).bindTooltip(`<strong>${site.id} Stream Reach (${site.river})</strong><br>River Distance: ${site.lengthKm} km along channel<br>Gross Head: ${site.grossHead} m | Power: ~${site.capacityMw} MW`, { sticky: true })
+        .on('click', () => selectCandidateSite(site))
+        .addTo(HS.layerGroups.candidateSites);
+    }
+  }
 }
 
 /** Select and Inspect Candidate Site */
@@ -574,17 +586,31 @@ function selectCandidateSite(site) {
   HS.selectedSite = site;
   HS.layerGroups.activeReach.clearLayers();
 
-  // Draw waterway reach line
+  // 1. Draw natural river channel along the stream path
+  if (site.riverPts && site.intakeIdx !== undefined && site.phIdx !== undefined) {
+    const streamPts = site.riverPts.slice(site.intakeIdx, site.phIdx + 1).map(p => [p[0], p[1]]);
+    if (streamPts.length >= 2) {
+      L.polyline(streamPts, {
+        color: '#0284c7',
+        weight: 6,
+        opacity: 0.95
+      }).bindTooltip(`🌊 Natural River Channel (${site.lengthKm} km along stream)`, { sticky: true })
+        .addTo(HS.layerGroups.activeReach);
+    }
+  }
+
+  // 2. Draw direct underground headrace tunnel shortcut (dashed line)
   L.polyline([
     [site.intake.lat, site.intake.lon],
     [site.powerhouse.lat, site.powerhouse.lon]
   ], {
     color: '#f59e0b',
-    weight: 5,
-    dashArray: '8, 8',
-  }).addTo(HS.layerGroups.activeReach);
+    weight: 3.5,
+    dashArray: '6, 6',
+  }).bindTooltip(`⚡ Headrace Tunnel Shortcut (~${site.tunnelKm} km direct vs ${site.lengthKm} km river)`, { sticky: true })
+    .addTo(HS.layerGroups.activeReach);
 
-  // Draggable Intake marker with snapping
+  // 3. Draggable Intake marker situated ON STREAM CHANNEL
   const intakeIcon = L.divIcon({
     className: 'hs-marker-icon hs-marker-intake',
     html: `IN`,
@@ -595,7 +621,7 @@ function selectCandidateSite(site) {
     draggable: true,
   }).addTo(HS.layerGroups.activeReach);
 
-  inMarker.bindTooltip(`🔴 Intake: ${site.intake.elev} m a.s.l. (Snaps to river)`, { permanent: false });
+  inMarker.bindTooltip(`🔴 Intake: ${site.intake.elev} m a.s.l. (Situated on stream channel)`, { permanent: false });
   inMarker.on('dragend', function(e) {
     const pos = e.target.getLatLng();
     const snapped = snapToRiver(pos.lat, pos.lng, site.riverPts);
@@ -606,7 +632,7 @@ function selectCandidateSite(site) {
     recalculateActiveReach();
   });
 
-  // Draggable Powerhouse marker with snapping
+  // 4. Draggable Powerhouse marker situated ON STREAM CHANNEL
   const phIcon = L.divIcon({
     className: 'hs-marker-icon hs-marker-powerhouse',
     html: `PH`,
@@ -617,7 +643,7 @@ function selectCandidateSite(site) {
     draggable: true,
   }).addTo(HS.layerGroups.activeReach);
 
-  phMarker.bindTooltip(`🔵 Powerhouse: ${site.powerhouse.elev} m a.s.l. (Snaps to river)`, { permanent: false });
+  phMarker.bindTooltip(`🔵 Powerhouse: ${site.powerhouse.elev} m a.s.l. (Situated on stream channel)`, { permanent: false });
   phMarker.on('dragend', function(e) {
     const pos = e.target.getLatLng();
     const snapped = snapToRiver(pos.lat, pos.lng, site.riverPts);
@@ -808,6 +834,29 @@ function renderElevationProfile(site) {
       }
     }
   });
+}
+
+/** Download Longitudinal River Bed Profile Chart as PNG */
+function downloadProfileChart() {
+  const canvas = document.getElementById('chart-profile');
+  const site = HS.selectedSite;
+  if (!canvas || !site) {
+    showToast('⚠️ Select a candidate site first to download its elevation profile.', 'error');
+    return;
+  }
+  const off = document.createElement('canvas');
+  off.width = canvas.width;
+  off.height = canvas.height;
+  const ctx = off.getContext('2d');
+  ctx.fillStyle = '#0a142d';
+  ctx.fillRect(0, 0, off.width, off.height);
+  ctx.drawImage(canvas, 0, 0);
+
+  const a = document.createElement('a');
+  a.href = off.toDataURL('image/png', 1.0);
+  a.download = `HydroSite_Longitudinal_Profile_${site.id}_${site.river.replace(/[^a-zA-Z0-9]/g, '_')}.png`;
+  a.click();
+  showToast(`✅ Elevation profile for ${site.id} downloaded as PNG image!`, 'success');
 }
 
 /** Render Preliminary Site Ranking Table */
@@ -1311,9 +1360,26 @@ function changeMcdaScenario(scenarioKey) {
   }
 }
 
+/** Import Q85 design discharge from the HYDEST Monthly Flow Calculator tab */
+function importHydestQ() {
+  const res = typeof window.getHydestResults === 'function' ? window.getHydestResults() : null;
+  const q85 = res?.stats?.q85 ?? window._q85;
+  if (!q85 || isNaN(q85) || q85 <= 0) {
+    showToast('⚠️ Run the Monthly Flow Calculator first to generate Q₈₅.', 'error');
+    return;
+  }
+  const qInput = document.getElementById('hs-input-q');
+  if (qInput) {
+    qInput.value = q85.toFixed(2);
+    recalcSitePower();
+    showToast(`✅ Imported HYDEST Q₈₅ = ${q85.toFixed(2)} m³/s`, 'success');
+  }
+}
+
 // Global Window Bindings
 window.HS = HS;
 window.hsState = HS;
+window.importHydestQ = importHydestQ;
 window.closeModals = closeModals;
 window.openBasinDashboardModal = openBasinDashboardModal;
 window.openComparisonModal = openComparisonModal;
@@ -1331,6 +1397,7 @@ window.exportSitesGeoJSON = exportSitesGeoJSON;
 window.exportSitesCSV = exportSitesCSV;
 window.runAutoDetection = runAutoDetection;
 window.initHydroSite = initHydroSite;
+window.downloadProfileChart = downloadProfileChart;
 
 document.addEventListener('DOMContentLoaded', initHydroSite);
 
